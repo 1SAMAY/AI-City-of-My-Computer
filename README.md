@@ -1,0 +1,91 @@
+# AI City of My Computer
+
+AI City turns installed Windows applications into a private, interactive cyberpunk city. Version 0.1 uses transparent rule-based classification and activity matching—no machine learning, cloud APIs, login, telemetry, analytics, or remote database.
+
+This repository currently contains the first verified vertical slice, not the entire long-term product vision.
+
+## What works now
+
+- Discovers traditional Win32 applications from Windows uninstall registry entries.
+- Discovers launchable Microsoft Store/packaged applications through the native Windows Package Manager API.
+- Hides known runtimes, redistributables, updates, drivers, frameworks, helpers, and system components by default.
+- Gives each application a stable, version-independent ID and retains its building location locally after uninstall, ready for a later reinstall.
+- Marks a building active only when a running executable has a reliable exact-name or install-path match. Everything else remains `Unknown`.
+- Renders a procedural neon city with a free-fly camera, selectable buildings, application search, district filters, active-only filtering, privacy modes, and Eco/Balanced/High quality modes.
+- Stops the Babylon.js render loop when the window is minimized and reduces activity sampling from 5 seconds to 30 seconds.
+- Works offline after installation and reads system inventory without modifying applications or the registry.
+
+## System requirements
+
+- Windows 10 or Windows 11, 64-bit
+- WebView2 Runtime (included with current Windows 10/11 installations and managed by Windows)
+- A GPU capable of WebGL 2 is recommended
+
+The installer is unsigned. Windows may display a SmartScreen warning until a valid code-signing certificate is provided.
+
+## Run from source
+
+Install these development prerequisites first:
+
+- Node.js 20 or newer
+- Rust stable with the MSVC toolchain
+- Microsoft C++ Build Tools and a Windows SDK
+- WebView2 Runtime
+
+Then run in PowerShell:
+
+```powershell
+cd "C:\path\to\AI-City"
+npm.cmd install
+npm.cmd run tauri dev
+```
+
+## Verify
+
+```powershell
+cd "C:\path\to\AI-City"
+npm.cmd run check
+```
+
+This compiles the frontend, runs the Rust unit tests, and treats Clippy warnings as errors.
+
+## Build
+
+Create an optimized executable without an installer:
+
+```powershell
+npm.cmd run tauri build -- --no-bundle
+```
+
+Create the unsigned NSIS installer:
+
+```powershell
+npm.cmd run tauri build
+```
+
+Build-time internet access may be required for approved Node, Rust, Tauri, or installer dependencies. The built application does not make runtime network requests.
+
+## Local data and privacy
+
+Settings and the building-layout archive are JSON values stored in the app's WebView local storage on this computer. Uninstalling an application removes it from the active inventory but does not delete its saved location. Use the privacy selector to show full names, reveal names only on selection, or display generic labels.
+
+The discovery code is read-only. It does not uninstall, launch, update, or alter applications.
+
+## Project structure
+
+```text
+src/                    TypeScript UI and Babylon.js city
+src-tauri/src/          Rust inventory and process matching
+src-tauri/icons/        Original AI City icon sources
+reports/                Verified checkpoint report and UI evidence
+releases/               Installer, portable ZIP, and checksums
+USER_GUIDE.md           End-user controls and privacy behavior
+```
+
+## Scope and licensing
+
+Publisher: **Samay**
+
+The repository is intended to remain private during initial development. No open-source license has been selected, so the source is not licensed for redistribution yet. Choose an appropriate open-source or source-available license before making the repository public.
+
+See [USER_GUIDE.md](USER_GUIDE.md) for operation and [reports/CHECKPOINT-01.md](reports/CHECKPOINT-01.md) for verified results, known limits, and deferred milestones.

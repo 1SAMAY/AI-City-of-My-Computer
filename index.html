@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="AI City of My Computer — a private, offline visualization of installed Windows applications."
+    />
+    <title>AI City of My Computer</title>
+    <script type="module" src="/src/main.ts" defer></script>
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <div class="brand" aria-label="AI City of My Computer">
+          <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span><strong>AI CITY</strong><small>OF MY COMPUTER / 0.1</small></span>
+        </div>
+        <div class="system-strip" aria-label="Live city status">
+          <span><b id="app-count">0</b> BUILDINGS</span>
+          <span class="live"><b id="active-count">0</b> ACTIVE</span>
+          <span><b id="fps">0</b> FPS</span>
+          <span id="render-state">RENDER LIVE</span>
+        </div>
+        <div class="privacy-chip"><span aria-hidden="true">◆</span> LOCAL / OFFLINE / READ-ONLY</div>
+      </header>
+
+      <aside class="control-rail" aria-label="City controls">
+        <section class="rail-section scan-section">
+          <p class="eyebrow">CITY INDEX</p>
+          <label class="search-field" for="search">
+            <span aria-hidden="true">⌕</span>
+            <input id="search" type="search" autocomplete="off" placeholder="Search applications" />
+          </label>
+          <label>
+            <span>District</span>
+            <select id="category-filter"><option value="all">All districts</option></select>
+          </label>
+          <label class="toggle-row">
+            <span>Active buildings only</span>
+            <input id="active-only" type="checkbox" />
+          </label>
+          <button id="refresh" class="primary-action" type="button">REFRESH CITY</button>
+        </section>
+
+        <section class="rail-section app-index" aria-labelledby="app-index-title">
+          <div class="section-heading">
+            <h2 id="app-index-title">APPLICATIONS</h2>
+            <span id="visible-count">0 visible</span>
+          </div>
+          <div id="app-list" class="app-list"></div>
+        </section>
+
+        <section class="rail-section settings-section">
+          <p class="eyebrow">LOCAL SETTINGS</p>
+          <label>
+            <span>Graphics quality</span>
+            <select id="quality">
+              <option value="eco">Eco</option>
+              <option value="balanced">Balanced</option>
+              <option value="high">High</option>
+            </select>
+          </label>
+          <label>
+            <span>Privacy labels</span>
+            <select id="privacy">
+              <option value="full">Full names</option>
+              <option value="selected">Names on selection</option>
+              <option value="generic">Generic labels</option>
+            </select>
+          </label>
+          <label class="toggle-row">
+            <span>Reduced motion</span>
+            <input id="reduced-motion" type="checkbox" />
+          </label>
+        </section>
+      </aside>
+
+      <main class="viewport">
+        <canvas id="city-canvas" aria-label="Interactive 3D city of installed applications"></canvas>
+        <div class="viewport-frame" aria-hidden="true"></div>
+        <div class="district-key" aria-label="District color key">
+          <span class="cyan">Development</span>
+          <span class="magenta">Gaming</span>
+          <span class="violet">Creative</span>
+          <span class="green">Communication</span>
+        </div>
+        <div id="notice" class="notice" role="status" aria-live="polite"></div>
+        <div class="navigation-hint">
+          <span>WASD</span> MOVE <span>DRAG</span> LOOK <span>CLICK</span> INSPECT <span>ESC</span> CLOSE
+        </div>
+      </main>
+
+      <aside id="details-panel" class="details-panel empty" aria-label="Selected application details">
+        <button id="close-details" class="icon-button" type="button" aria-label="Close application details">×</button>
+        <div id="details-empty" class="details-empty">
+          <div class="reticle" aria-hidden="true"></div>
+          <p class="eyebrow">BUILDING INSPECTOR</p>
+          <h2>SELECT A BUILDING</h2>
+          <p>Choose a structure in the city or application index to inspect its safe local metadata.</p>
+        </div>
+        <div id="details-content" hidden>
+          <p class="eyebrow">BUILDING INSPECTOR</p>
+          <span id="detail-state" class="state-chip">STANDBY</span>
+          <h2 id="detail-name"></h2>
+          <p id="detail-category" class="detail-category"></p>
+          <dl>
+            <div><dt>Publisher</dt><dd id="detail-publisher"></dd></div>
+            <div><dt>Version</dt><dd id="detail-version"></dd></div>
+            <div><dt>Source</dt><dd id="detail-source"></dd></div>
+            <div><dt>Matched processes</dt><dd id="detail-processes"></dd></div>
+          </dl>
+          <div class="safety-note"><strong>READ-ONLY</strong><p>AI City observes metadata and activity. It cannot modify or control this application.</p></div>
+        </div>
+      </aside>
+
+      <footer class="diagnostic-bar">
+        <span>LAST INVENTORY <b id="last-scan">—</b></span>
+        <span>LAST ACTIVITY <b id="last-sample">—</b></span>
+        <span>HIDDEN COMPONENTS <b id="hidden-count">0</b></span>
+        <span>UNKNOWN PROCESSES <b id="unknown-count">0</b></span>
+        <span class="secure">NO NETWORK SERVICES</span>
+      </footer>
+    </div>
+  </body>
+</html>

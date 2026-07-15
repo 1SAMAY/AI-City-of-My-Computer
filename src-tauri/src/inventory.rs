@@ -1,0 +1,782 @@
+use serde::Serialize;
+use std::{
+    collections::{HashMap, HashSet},
+    path::{Path, PathBuf},
+    time::{SystemTime, UNIX_EPOCH},
+};
+use sysinfo::{ProcessesToUpdate, System};
+use windows::{Management::Deployment::PackageManager, core::HSTRING};
+use winreg::{
+    HKEY, RegKey,
+    enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, KEY_WOW64_32KEY, KEY_WOW64_64KEY},
+};
+
+const UNINSTALL_KEY: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall";
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppInfo {
+    pub id: String,
+    pub display_name: String,
+    pub publisher: String,
+    pub version: String,
+    pub source_type: String,
+    pub category: String,
+}
+
+#[derive(Clone, Debug)]
+pub struct AppRecord {
+    pub info: AppInfo,
+    match_roots: Vec<PathBuf>,
+    match_executables: Vec<PathBuf>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InventoryResult {
+    apps: Vec<AppInfo>,
+    hidden_count: usize,
+    warnings: Vec<String>,
+    scanned_at: u64,
+}
+
+#[derive(Debug)]
+pub struct DiscoveredInventory {
+    pub records: Vec<AppRecord>,
+    hidden_count: usize,
+    warnings: Vec<String>,
+    scanned_at: u64,
+}
+
+impl DiscoveredInventory {
+    pub fn public_result(&self) -> InventoryResult {
+        InventoryResult {
+            apps: self.records.iter().map(|app| app.info.clone()).collect(),
+            hidden_count: self.hidden_count,
+            warnings: self.warnings.clone(),
+            scanned_at: self.scanned_at,
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ActivityUpdate {
+    id: String,
+    active: bool,
+    matched_process_count: usize,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ActivityResult {
+    updates: Vec<ActivityUpdate>,
+    unknown_process_count: usize,
+    sampled_at: u64,
+}
+
+pub fn discover_inventory() -> DiscoveredInventory {
+    let mut apps = HashMap::<String, AppRecord>::new();
+    let mut hidden_count = 0;
+    let mut warnings = Vec::new();
+
+    for (hive, view, label) in [
+        (HKEY_LOCAL_MACHINE, KEY_WOW64_64KEY, "machine 64-bit"),
+        (HKEY_LOCAL_MACHINE, KEY_WOW64_32KEY, "machine 32-bit"),
+        (HKEY_CURRENT_USER, KEY_WOW64_64KEY, "current user"),
+    ] {
+        if let Err(error) = discover_win32(hive, view, &mut apps, &mut hidden_count) {
+            warnings.push(format!(
+                "Could not read {label} application inventory: {error}"
+            ));
+        }
+    }
+
+    if let Err(error) = discover_packaged(&mut apps, &mut hidden_count) {
+        warnings.push(format!(
+            "Microsoft Store application inventory is unavailable: {error}"
+        ));
+    }
+
+    let mut records: Vec<_> = apps.into_values().collect();
+    records.sort_by(|left, right| {
+        left.info
+            .display_name
+            .to_lowercase()
+            .cmp(&right.info.display_name.to_lowercase())
+    });
+
+    DiscoveredInventory {
+        records,
+        hidden_count,
+        warnings,
+        scanned_at: now(),
+    }
+}
+
+pub fn sample_activity(apps: &[AppRecord]) -> ActivityResult {
+    let mut counts = vec![0usize; apps.len()];
+    let mut unknown_process_count = 0;
+    let mut system = System::new();
+    system.refresh_processes(ProcessesToUpdate::All, true);
+
+    for process in system.processes().values() {
+        let Some(executable) = process.exe() else {
+            unknown_process_count += 1;
+            continue;
+        };
+        let Some(index) = best_match(executable, apps) else {
+            unknown_process_count += 1;
+            continue;
+        };
+        counts[index] += 1;
+    }
+
+    ActivityResult {
+        updates: apps
+            .iter()
+            .enumerate()
+            .map(|(index, app)| ActivityUpdate {
+                id: app.info.id.clone(),
+                active: counts[index] > 0,
+                matched_process_count: counts[index],
+            })
+            .collect(),
+        unknown_process_count,
+        sampled_at: now(),
+    }
+}
+
+fn discover_win32(
+    hive: HKEY,
+    view: u32,
+    apps: &mut HashMap<String, AppRecord>,
+    hidden_count: &mut usize,
+) -> std::io::Result<()> {
+    let root = RegKey::predef(hive).open_subkey_with_flags(UNINSTALL_KEY, KEY_READ | view)?;
+
+    for subkey_name in root.enum_keys().flatten() {
+        let Ok(key) = root.open_subkey_with_flags(&subkey_name, KEY_READ | view) else {
+            continue;
+        };
+        let display_name = text_value(&key, "DisplayName");
+        let publisher = text_value(&key, "Publisher");
+        let release_type = text_value(&key, "ReleaseType");
+        let system_component = key.get_value::<u32, _>("SystemComponent").unwrap_or(0) == 1;
+        let has_parent = !text_value(&key, "ParentKeyName").is_empty();
+
+        if !is_visible_app(
+            &display_name,
+            &publisher,
+            &release_type,
+            system_component || has_parent,
+        ) {
+            *hidden_count += 1;
+            continue;
+        }
+
+        let version = text_value(&key, "DisplayVersion");
+        let identity = format!(
+            "win32|{}|{}",
+            normalized_identity_part(&publisher),
+            normalized_identity_part(&display_name)
+        );
+        let mut record = AppRecord {
+            info: AppInfo {
+                id: stable_id(&identity),
+                display_name: display_name.trim().to_string(),
+                publisher: publisher.trim().to_string(),
+                version,
+                source_type: "Win32".to_string(),
+                category: classify(&display_name, &publisher).to_string(),
+            },
+            match_roots: Vec::new(),
+            match_executables: Vec::new(),
+        };
+
+        let install_location = text_value(&key, "InstallLocation");
+        if let Some(path) = registry_match_root(&install_location) {
+            record.match_roots.push(path);
+        }
+        let display_icon = executable_from_icon(&text_value(&key, "DisplayIcon"));
+        if let Some(path) = display_icon {
+            record.match_executables.push(path);
+        }
+        merge_record(apps, record);
+    }
+    Ok(())
+}
+
+fn discover_packaged(
+    apps: &mut HashMap<String, AppRecord>,
+    hidden_count: &mut usize,
+) -> windows::core::Result<()> {
+    let manager = PackageManager::new()?;
+    let packages = manager.FindPackagesByUserSecurityId(&HSTRING::new())?;
+    let iterator = packages.First()?;
+
+    while iterator.HasCurrent()? {
+        let package = iterator.Current()?;
+        let hidden_package = package.IsFramework().unwrap_or(false)
+            || package.IsResourcePackage().unwrap_or(false)
+            || package.IsBundle().unwrap_or(false);
+        let id = package.Id()?;
+        let package_name = id.Name()?.to_string();
+        let mut display_name = package.DisplayName().unwrap_or_default().to_string();
+        let app_entry_names = package.GetAppListEntries().ok().and_then(|entries| {
+            let mut names = Vec::new();
+            for index in 0..entries.Size().ok()? {
+                let name = entries
+                    .GetAt(index)
+                    .ok()?
+                    .DisplayInfo()
+                    .ok()?
+                    .DisplayName()
+                    .ok()?
+                    .to_string();
+                if !name.trim().is_empty() {
+                    names.push(name);
+                }
+            }
+            Some(names)
+        });
+        if app_entry_names.as_ref().is_some_and(Vec::is_empty) {
+            *hidden_count += 1;
+            iterator.MoveNext()?;
+            continue;
+        }
+        if display_name.is_empty()
+            || display_name.to_lowercase().starts_with("ms-resource:")
+            || is_packaged_helper(&display_name, &package_name)
+        {
+            display_name = app_entry_names
+                .as_ref()
+                .and_then(|names| {
+                    names
+                        .iter()
+                        .find(|name| !is_packaged_helper(name, &package_name))
+                })
+                .cloned()
+                .unwrap_or_else(|| friendly_package_name(&package_name));
+        }
+        if is_packaged_helper(&display_name, &package_name) {
+            *hidden_count += 1;
+            iterator.MoveNext()?;
+            continue;
+        }
+        if display_name.is_empty() || display_name.to_lowercase().starts_with("ms-resource:") {
+            display_name = friendly_package_name(&package_name);
+        }
+        let publisher = package
+            .PublisherDisplayName()
+            .unwrap_or_default()
+            .to_string();
+
+        if hidden_package || !is_visible_app(&display_name, &publisher, "", false) {
+            *hidden_count += 1;
+            iterator.MoveNext()?;
+            continue;
+        }
+
+        let family_name = id.FamilyName()?.to_string();
+        let version = id.Version()?;
+        let mut record = AppRecord {
+            info: AppInfo {
+                id: stable_id(&format!("packaged|{family_name}")),
+                display_name: display_name.clone(),
+                publisher: publisher.clone(),
+                version: format!(
+                    "{}.{}.{}.{}",
+                    version.Major, version.Minor, version.Build, version.Revision
+                ),
+                source_type: "Microsoft Store".to_string(),
+                category: classify(&display_name, &publisher).to_string(),
+            },
+            match_roots: Vec::new(),
+            match_executables: Vec::new(),
+        };
+        if let Ok(location) = package.InstalledLocation()
+            && let Ok(path) = location.Path()
+        {
+            record.match_roots.push(PathBuf::from(path.to_string()));
+        }
+        merge_record(apps, record);
+        iterator.MoveNext()?;
+    }
+    Ok(())
+}
+
+fn merge_record(apps: &mut HashMap<String, AppRecord>, incoming: AppRecord) {
+    let id = incoming.info.id.clone();
+    if let Some(current) = apps.get_mut(&id) {
+        if current.info.version.is_empty() {
+            current.info.version = incoming.info.version;
+        }
+        current.match_roots.extend(incoming.match_roots);
+        current.match_executables.extend(incoming.match_executables);
+        deduplicate_paths(&mut current.match_roots);
+        deduplicate_paths(&mut current.match_executables);
+    } else {
+        apps.insert(id, incoming);
+    }
+}
+
+fn deduplicate_paths(paths: &mut Vec<PathBuf>) {
+    let mut seen = HashSet::new();
+    paths.retain(|path| seen.insert(comparable_path(path)));
+}
+
+fn best_match(executable: &Path, apps: &[AppRecord]) -> Option<usize> {
+    let process_path = comparable_path(executable);
+    if process_path.is_empty() {
+        return None;
+    }
+
+    let mut best: Option<(usize, usize)> = None;
+    let mut ambiguous = false;
+    for (index, app) in apps.iter().enumerate() {
+        let score = app
+            .match_executables
+            .iter()
+            .filter_map(|path| {
+                let candidate = comparable_path(path);
+                (candidate == process_path).then_some(100_000 + candidate.len())
+            })
+            .chain(app.match_roots.iter().filter_map(|path| {
+                let root = comparable_path(path);
+                (!root.is_empty()
+                    && (process_path == root || process_path.starts_with(&format!("{root}\\"))))
+                .then_some(root.len())
+            }))
+            .max();
+
+        let Some(score) = score else { continue };
+        match best {
+            None => {
+                best = Some((index, score));
+                ambiguous = false;
+            }
+            Some((_, best_score)) if score > best_score => {
+                best = Some((index, score));
+                ambiguous = false;
+            }
+            Some((_, best_score)) if score == best_score => ambiguous = true,
+            _ => {}
+        }
+    }
+    (!ambiguous).then_some(best?.0)
+}
+
+fn text_value(key: &RegKey, name: &str) -> String {
+    clean_text(&key.get_value::<String, _>(name).unwrap_or_default())
+}
+
+fn clean_text(value: &str) -> String {
+    value
+        .chars()
+        .filter(|character| !character.is_control())
+        .collect::<String>()
+        .trim()
+        .to_string()
+}
+
+fn executable_from_icon(value: &str) -> Option<PathBuf> {
+    let trimmed = value.trim().trim_matches('"');
+    let lower = trimmed.to_lowercase();
+    let end = lower.find(".exe").map(|index| index + 4)?;
+    Some(PathBuf::from(trimmed[..end].trim_matches('"')))
+}
+
+fn registry_match_root(value: &str) -> Option<PathBuf> {
+    let trimmed = value.trim().trim_matches('"').trim_end_matches(['\\', '/']);
+    if trimmed.is_empty() {
+        return None;
+    }
+
+    let comparable = trimmed.replace('/', "\\").to_lowercase();
+    let without_drive = comparable
+        .strip_prefix(|character: char| character.is_ascii_alphabetic())
+        .and_then(|path| path.strip_prefix(":"))
+        .unwrap_or(&comparable)
+        .trim_start_matches('\\');
+    let segments: Vec<_> = without_drive
+        .split('\\')
+        .filter(|segment| !segment.is_empty())
+        .collect();
+    let generic_root = segments.len() == 1
+        && matches!(
+            segments[0],
+            "program files" | "program files (x86)" | "programdata" | "users" | "windows"
+        );
+    let user_profile = segments.len() == 2 && segments[0] == "users";
+
+    (!(segments.is_empty() || generic_root || user_profile)).then(|| PathBuf::from(trimmed))
+}
+
+fn friendly_package_name(value: &str) -> String {
+    value
+        .replace(['.', '_'], " ")
+        .split_whitespace()
+        .map(|word| {
+            let mut characters = word.chars();
+            characters
+                .next()
+                .map(|first| first.to_uppercase().collect::<String>() + characters.as_str())
+                .unwrap_or_default()
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn is_packaged_helper(display_name: &str, package_name: &str) -> bool {
+    let compact = display_name
+        .chars()
+        .filter(|character| character.is_ascii_hexdigit())
+        .count();
+    let looks_like_identifier = display_name.len() >= 24
+        && compact >= display_name.len().saturating_sub(6)
+        && display_name
+            .chars()
+            .any(|character| character.is_ascii_digit());
+    let text = format!("{display_name} {package_name}").to_lowercase();
+    let system_package = [
+        "microsoft.getstarted",
+        "microsoft.sechealthui",
+        "microsoft.windowsfeedbackhub",
+        "windows.immersivecontrolpanel",
+    ]
+    .iter()
+    .any(|name| package_name.eq_ignore_ascii_case(name));
+    looks_like_identifier
+        || system_package
+        || [
+            "add folder suggestions",
+            "app resolver",
+            "assigned access",
+            "capture picker",
+            "cloud experience host",
+            "content delivery manager",
+            "dialog",
+            "input experience",
+            "language experience pack",
+            "lockapp",
+            "oobe",
+            "people experience host",
+            "shell experience host",
+            "start menu experience",
+            "windows feature experience pack",
+        ]
+        .iter()
+        .any(|needle| text.contains(needle))
+}
+
+fn normalized_identity_part(value: &str) -> String {
+    value
+        .to_lowercase()
+        .chars()
+        .filter(|character| character.is_alphanumeric())
+        .collect()
+}
+
+fn stable_id(identity: &str) -> String {
+    let hash = identity
+        .as_bytes()
+        .iter()
+        .fold(0xcbf29ce484222325u64, |hash, byte| {
+            (hash ^ u64::from(*byte)).wrapping_mul(0x100000001b3)
+        });
+    format!("app-{hash:016x}")
+}
+
+fn is_visible_app(name: &str, publisher: &str, release_type: &str, marked_system: bool) -> bool {
+    if marked_system || name.trim().is_empty() {
+        return false;
+    }
+    let text = format!("{name} {publisher} {release_type}").to_lowercase();
+    let update = text.contains("security update")
+        || text.contains("windows update")
+        || text.contains("hotfix")
+        || name.to_lowercase().starts_with("update for ")
+        || name.to_lowercase().starts_with("kb");
+    let runtime = text.contains("runtime")
+        || text.contains("redistributable")
+        || text.contains("webview2 runtime")
+        || text.contains("windows desktop runtime")
+        || text.contains("asp.net core runtime")
+        || text.contains(".net runtime")
+        || text.contains("java runtime")
+        || text.contains("physx system software")
+        || name.eq_ignore_ascii_case("openal");
+    let helper = text.contains("update helper")
+        || text.contains("update service")
+        || text.contains("maintenance service")
+        || text.contains("crash reporter")
+        || text.contains("install manager")
+        || text.contains("mobile device support")
+        || text.contains("online services")
+        || text.contains("gameinput")
+        || text.contains("coreeditorfonts")
+        || text.contains("lighting effect add-on")
+        || text.contains("software development kit")
+        || text.contains("toolchain installer")
+        || text.contains("visual studio installer")
+        || text.contains(" sdk")
+        || text.contains("vanguard")
+        || name.to_lowercase().ends_with(" service");
+    let driver = text.contains("graphics driver")
+        || text.contains("audio driver")
+        || text.contains("chipset driver")
+        || text.contains("chipset software")
+        || text.contains("device driver")
+        || name.to_lowercase().ends_with(" driver");
+    !(update || runtime || helper || driver)
+}
+
+fn classify(name: &str, publisher: &str) -> &'static str {
+    let text = format!("{name} {publisher}").to_lowercase();
+    let contains_any = |needles: &[&str]| needles.iter().any(|needle| text.contains(needle));
+    if contains_any(&[
+        "steam",
+        "epic games",
+        "battle.net",
+        "riot games",
+        "riot client",
+        "rockstar games",
+        "xbox",
+        "gog galaxy",
+        "game launcher",
+        "7launcher",
+        "fivem",
+        "pubg",
+        "red dead redemption",
+        "grand theft auto",
+        "gta ",
+        "valorant",
+        "roblox",
+        "satisfactory",
+    ]) {
+        "Gaming"
+    } else if contains_any(&[
+        "visual studio",
+        "vs code",
+        "vscode",
+        "github",
+        "gitkraken",
+        "docker",
+        "jetbrains",
+        "android studio",
+        "postman",
+        "python",
+        "node.js",
+        "powershell",
+        "terminal",
+    ]) || name.trim().eq_ignore_ascii_case("git")
+    {
+        "Development"
+    } else if contains_any(&[
+        "photoshop",
+        "illustrator",
+        "blender",
+        "figma",
+        "canva",
+        "capcut",
+        "davinci resolve",
+        "adobe",
+    ]) {
+        "Creative"
+    } else if contains_any(&[
+        "spotify",
+        "vlc",
+        "media player",
+        "itunes",
+        "audacity",
+        "obs studio",
+        "plex",
+    ]) {
+        "Media"
+    } else if contains_any(&[
+        "discord", "slack", "teams", "zoom", "telegram", "whatsapp", "signal",
+    ]) {
+        "Communication"
+    } else if contains_any(&[
+        "microsoft 365",
+        "office",
+        "word",
+        "excel",
+        "powerpoint",
+        "notion",
+        "libreoffice",
+    ]) {
+        "Productivity"
+    } else if contains_any(&[
+        "7-zip",
+        "winrar",
+        "everything",
+        "powertoys",
+        "calculator",
+        "utility",
+    ]) {
+        "Utilities"
+    } else {
+        "Other"
+    }
+}
+
+fn comparable_path(path: &Path) -> String {
+    path.to_string_lossy()
+        .trim()
+        .trim_matches('"')
+        .trim_end_matches(['\\', '/'])
+        .replace('/', "\\")
+        .to_lowercase()
+}
+
+fn now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_secs())
+        .unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stable_identity_does_not_include_version() {
+        let identity = "win32|microsoft|visualstudiocode";
+        assert_eq!(stable_id(identity), stable_id(identity));
+        assert_ne!(
+            stable_id(identity),
+            stable_id("win32|microsoft|visualstudio")
+        );
+    }
+
+    #[test]
+    fn hides_components_but_keeps_normal_apps() {
+        assert!(!is_visible_app(
+            "Microsoft Visual C++ Redistributable",
+            "Microsoft",
+            "",
+            false
+        ));
+        assert!(!is_visible_app("Graphics Driver", "Example", "", false));
+        assert!(!is_visible_app(
+            "Microsoft Visual C++ 2012 x64 Minimum Runtime",
+            "Microsoft",
+            "",
+            false
+        ));
+        assert!(!is_visible_app("ASUS Framework Service", "ASUS", "", false));
+        assert!(!is_visible_app(
+            "Windows Software Development Kit",
+            "Microsoft",
+            "",
+            false
+        ));
+        assert!(!is_visible_app("Anything", "Example", "", true));
+        assert!(is_visible_app("Visual Studio Code", "Microsoft", "", false));
+    }
+
+    #[test]
+    fn classifies_with_small_explicit_rules() {
+        assert_eq!(classify("Steam", "Valve"), "Gaming");
+        assert_eq!(classify("Visual Studio Code", "Microsoft"), "Development");
+        assert_eq!(classify("Red Dead Redemption 2", "Rockstar"), "Gaming");
+        assert_eq!(classify("CapCut", "ByteDance"), "Creative");
+        assert_eq!(classify("Some New App", "Unknown"), "Other");
+    }
+
+    #[test]
+    fn registry_text_drops_control_characters() {
+        assert_eq!(clean_text("Roblox Player\0\r\n"), "Roblox Player");
+    }
+
+    #[test]
+    fn rejects_broad_registry_match_roots() {
+        assert!(registry_match_root(r"C:\").is_none());
+        assert!(registry_match_root(r"C:\Program Files").is_none());
+        assert!(registry_match_root(r"C:\Users\Samay").is_none());
+        assert_eq!(
+            registry_match_root(r#""C:\Program Files\Git\""#),
+            Some(PathBuf::from(r"C:\Program Files\Git"))
+        );
+        assert_eq!(
+            registry_match_root(r"F:\Satisfactory\"),
+            Some(PathBuf::from(r"F:\Satisfactory"))
+        );
+    }
+
+    #[test]
+    fn packaged_helpers_are_not_city_buildings() {
+        assert!(is_packaged_helper(
+            "Add Folder Suggestions dialog",
+            "Microsoft.Windows.ShellExperienceHost"
+        ));
+        assert!(is_packaged_helper(
+            "1527c705-839a-4832-9118-54d4Bd6a0c89",
+            "Example.Package"
+        ));
+        assert!(!is_packaged_helper(
+            "Windows Calculator",
+            "Microsoft.WindowsCalculator"
+        ));
+    }
+
+    #[test]
+    fn ambiguous_process_path_is_left_unknown() {
+        let record = |id: &str| AppRecord {
+            info: AppInfo {
+                id: id.into(),
+                display_name: id.into(),
+                publisher: String::new(),
+                version: String::new(),
+                source_type: "Win32".into(),
+                category: "Other".into(),
+            },
+            match_roots: vec![PathBuf::from(r"C:\Apps\Shared")],
+            match_executables: Vec::new(),
+        };
+        assert_eq!(
+            best_match(
+                Path::new(r"C:\Apps\Shared\app.exe"),
+                &[record("a"), record("b")]
+            ),
+            None
+        );
+    }
+
+    #[test]
+    #[ignore = "reads the current Windows inventory; run as an explicit local smoke check"]
+    fn live_inventory_smoke() {
+        let discovered = discover_inventory();
+        let win32 = discovered
+            .records
+            .iter()
+            .filter(|app| app.info.source_type == "Win32")
+            .count();
+        let packaged = discovered
+            .records
+            .iter()
+            .filter(|app| app.info.source_type == "Microsoft Store")
+            .count();
+        println!(
+            "visible={}, win32={win32}, packaged={packaged}, hidden={}, warnings={:?}",
+            discovered.records.len(),
+            discovered.hidden_count,
+            discovered.warnings
+        );
+        assert!(!discovered.records.is_empty());
+        let activity = sample_activity(&discovered.records);
+        let active = activity
+            .updates
+            .iter()
+            .filter(|update| update.active)
+            .count();
+        println!(
+            "active_buildings={active}, unknown_processes={}",
+            activity.unknown_process_count
+        );
+        assert_eq!(activity.updates.len(), discovered.records.len());
+    }
+}

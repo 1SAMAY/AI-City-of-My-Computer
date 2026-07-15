@@ -1,0 +1,269 @@
+import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
+import { Engine } from "@babylonjs/core/Engines/engine";
+import { PointerEventTypes } from "@babylonjs/core/Events/pointerEvents";
+import { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
+import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
+import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { MeshBuilder } from "@babylonjs/core/Meshes/meshBuilder";
+import { Scene } from "@babylonjs/core/scene";
+
+export type QualityMode = "eco" | "balanced" | "high";
+
+export interface CityApp {
+  id: string;
+  category: string;
+  active: boolean;
+}
+
+export interface BuildingLayout {
+  x: number;
+  z: number;
+  height: number;
+  rotation: number;
+  style: number;
+  district: string;
+}
+
+const COLORS: Record<string, Color3> = {
+  Gaming: Color3.FromHexString("#ff2bd6"),
+  Development: Color3.FromHexString("#12d9ff"),
+  Creative: Color3.FromHexString("#9d5cff"),
+  Media: Color3.FromHexString("#ff6f61"),
+  Communication: Color3.FromHexString("#47f4a4"),
+  Productivity: Color3.FromHexString("#ffd166"),
+  Utilities: Color3.FromHexString("#79a7ff"),
+  Other: Color3.FromHexString("#8a9aaa"),
+};
+
+export class CityRenderer {
+  private readonly engine: Engine;
+  private readonly scene: Scene;
+  private readonly camera: FreeCamera;
+  private readonly glow: GlowLayer;
+  private readonly buildings = new Map<string, Mesh>();
+  private readonly appCategories = new Map<string, string>();
+  private readonly activeIds = new Set<string>();
+  private readonly materials = new Map<string, StandardMaterial>();
+  private selectedId: string | null = null;
+  private paused = false;
+  private reducedMotion = false;
+  private pulse = 0;
+  private lastStatsAt = 0;
+  private readonly renderFrame = () => this.render();
+
+  constructor(
+    canvas: HTMLCanvasElement,
+    private readonly onSelect: (id: string | null) => void,
+    private readonly onStats: (fps: number) => void,
+  ) {
+    this.engine = new Engine(canvas, true, {
+      preserveDrawingBuffer: false,
+      stencil: true,
+      powerPreference: "high-performance",
+    });
+    this.scene = new Scene(this.engine);
+    this.scene.clearColor = Color4.FromHexString("#02050cff");
+    this.scene.fogMode = Scene.FOGMODE_EXP2;
+    this.scene.fogDensity = 0.0045;
+    this.scene.fogColor = Color3.FromHexString("#050b17");
+
+    this.camera = new FreeCamera("free-fly", new Vector3(0, 48, -78), this.scene);
+    this.camera.setTarget(new Vector3(0, 8, 0));
+    this.camera.speed = 2.2;
+    this.camera.angularSensibility = 3400;
+    this.camera.minZ = 0.2;
+    this.camera.maxZ = 700;
+    this.camera.keysUp.push(87);
+    this.camera.keysDown.push(83);
+    this.camera.keysLeft.push(65);
+    this.camera.keysRight.push(68);
+    this.camera.attachControl(canvas, true);
+
+    const ambient = new HemisphericLight("ambient", new Vector3(0.1, 1, 0), this.scene);
+    ambient.intensity = 0.55;
+    ambient.diffuse = Color3.FromHexString("#8bb7ff");
+    ambient.groundColor = Color3.FromHexString("#080316");
+
+    this.glow = new GlowLayer("city-glow", this.scene, { blurKernelSize: 24 });
+    this.glow.intensity = 0.65;
+    this.createGround();
+    this.createCore();
+
+    this.scene.onPointerObservable.add((event) => {
+      if (event.type !== PointerEventTypes.POINTERPICK) return;
+      const id = event.pickInfo?.pickedMesh?.metadata?.appId;
+      this.select(typeof id === "string" ? id : null);
+    });
+
+    window.addEventListener("resize", () => this.engine.resize());
+    this.engine.runRenderLoop(this.renderFrame);
+  }
+
+  setApps(apps: CityApp[], layout: Record<string, BuildingLayout>): void {
+    for (const mesh of this.buildings.values()) mesh.dispose();
+    this.buildings.clear();
+    this.appCategories.clear();
+    this.activeIds.clear();
+
+    for (const app of apps) {
+      const position = layout[app.id];
+      if (!position) continue;
+      const mesh = this.createBuilding(app, position);
+      this.buildings.set(app.id, mesh);
+      this.appCategories.set(app.id, app.category);
+      if (app.active) this.activeIds.add(app.id);
+    }
+    this.updateMaterials();
+  }
+
+  updateActivity(updates: Array<{ id: string; active: boolean }>): void {
+    for (const update of updates) {
+      if (update.active) this.activeIds.add(update.id);
+      else this.activeIds.delete(update.id);
+    }
+    this.updateMaterials();
+  }
+
+  select(id: string | null, focus = false): void {
+    if (id && !this.buildings.has(id)) id = null;
+    this.selectedId = id;
+    this.updateMaterials();
+    if (id && focus) this.focus(id);
+    this.onSelect(id);
+  }
+
+  setQuality(mode: QualityMode): void {
+    const scaling = mode === "eco" ? 1.65 : mode === "balanced" ? 1.2 : 1;
+    this.engine.setHardwareScalingLevel(scaling);
+    this.glow.isEnabled = mode !== "eco";
+    this.glow.blurKernelSize = mode === "high" ? 32 : 20;
+  }
+
+  setReducedMotion(reduced: boolean): void {
+    this.reducedMotion = reduced;
+  }
+
+  setPaused(paused: boolean): void {
+    if (this.paused === paused) return;
+    this.paused = paused;
+    if (paused) this.engine.stopRenderLoop(this.renderFrame);
+    else this.engine.runRenderLoop(this.renderFrame);
+  }
+
+  private createGround(): void {
+    const ground = MeshBuilder.CreateGround("ground", { width: 360, height: 360 }, this.scene);
+    const material = new StandardMaterial("ground-material", this.scene);
+    material.diffuseColor = Color3.FromHexString("#060b14");
+    material.specularColor = Color3.FromHexString("#071c32");
+    ground.material = material;
+    ground.isPickable = false;
+
+    const roadMaterial = new StandardMaterial("road-material", this.scene);
+    roadMaterial.diffuseColor = Color3.FromHexString("#07111e");
+    roadMaterial.emissiveColor = Color3.FromHexString("#031a2a");
+    for (let offset = -150; offset <= 150; offset += 30) {
+      const horizontal = MeshBuilder.CreateBox(
+        `road-h-${offset}`,
+        { width: 330, height: 0.05, depth: 1.2 },
+        this.scene,
+      );
+      horizontal.position.set(0, 0.03, offset);
+      horizontal.material = roadMaterial;
+      horizontal.isPickable = false;
+
+      const vertical = MeshBuilder.CreateBox(
+        `road-v-${offset}`,
+        { width: 1.2, height: 0.05, depth: 330 },
+        this.scene,
+      );
+      vertical.position.set(offset, 0.03, 0);
+      vertical.material = roadMaterial;
+      vertical.isPickable = false;
+    }
+  }
+
+  private createCore(): void {
+    const core = MeshBuilder.CreateCylinder(
+      "system-core",
+      { height: 25, diameterTop: 5, diameterBottom: 11, tessellation: 8 },
+      this.scene,
+    );
+    core.position.y = 12.5;
+    core.isPickable = false;
+    const material = new StandardMaterial("core-material", this.scene);
+    material.diffuseColor = Color3.FromHexString("#071728");
+    material.emissiveColor = Color3.FromHexString("#05728d");
+    material.specularColor = Color3.FromHexString("#42e8ff");
+    core.material = material;
+  }
+
+  private createBuilding(app: CityApp, layout: BuildingLayout): Mesh {
+    const common = { height: layout.height };
+    const mesh =
+      layout.style === 1
+        ? MeshBuilder.CreateCylinder(
+            `building-${app.id}`,
+            { ...common, diameter: 3.5, tessellation: 6 },
+            this.scene,
+          )
+        : MeshBuilder.CreateBox(
+            `building-${app.id}`,
+            { ...common, width: layout.style === 2 ? 4.2 : 3.4, depth: 3.4 },
+            this.scene,
+          );
+    mesh.position.set(layout.x, layout.height / 2, layout.z);
+    mesh.rotation.y = layout.rotation;
+    mesh.metadata = { appId: app.id };
+    return mesh;
+  }
+
+  private material(category: string, state: "idle" | "active" | "selected"): StandardMaterial {
+    const key = `${category}:${state}`;
+    const existing = this.materials.get(key);
+    if (existing) return existing;
+
+    const color = COLORS[category] ?? COLORS.Other;
+    const material = new StandardMaterial(key, this.scene);
+    material.diffuseColor = color.scale(state === "idle" ? 0.14 : 0.35);
+    material.emissiveColor = color.scale(state === "idle" ? 0.08 : state === "active" ? 0.8 : 1.15);
+    material.specularColor = color.scale(0.75);
+    if (state === "idle") material.alpha = 0.88;
+    this.materials.set(key, material);
+    return material;
+  }
+
+  private updateMaterials(): void {
+    for (const [id, mesh] of this.buildings) {
+      const state = id === this.selectedId ? "selected" : this.activeIds.has(id) ? "active" : "idle";
+      mesh.material = this.material(this.appCategories.get(id) ?? "Other", state);
+      mesh.scaling.x = state === "selected" ? 1.18 : 1;
+      mesh.scaling.z = state === "selected" ? 1.18 : 1;
+    }
+  }
+
+  private focus(id: string): void {
+    const mesh = this.buildings.get(id);
+    if (!mesh) return;
+    const height = mesh.getBoundingInfo().boundingBox.extendSizeWorld.y * 2;
+    const target = mesh.position.clone();
+    this.camera.position = target.add(new Vector3(11, Math.max(9, height + 5), -15));
+    this.camera.setTarget(target);
+  }
+
+  private render(): void {
+    this.camera.position.y = Math.max(2.2, this.camera.position.y);
+    if (!this.reducedMotion) {
+      this.pulse += this.engine.getDeltaTime() / 1000;
+      this.glow.intensity = 0.62 + Math.sin(this.pulse * 1.8) * 0.08;
+    }
+    this.scene.render();
+    const now = performance.now();
+    if (now - this.lastStatsAt > 1000) {
+      this.lastStatsAt = now;
+      this.onStats(Math.round(this.engine.getFps()));
+    }
+  }
+}

@@ -1,0 +1,22 @@
+[package]
+name = "ai-city"
+version = "0.1.0"
+description = "Offline cyberpunk visualization of installed Windows applications"
+authors = ["Samay"]
+edition = "2024"
+
+[lib]
+name = "ai_city_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+
+[target.'cfg(windows)'.dependencies]
+sysinfo = "0.39.6"
+windows = { version = "0.62.2", features = ["ApplicationModel", "ApplicationModel_Core", "Foundation_Collections", "Management_Deployment", "Storage", "Storage_Search"] }
+winreg = "0.56.0"

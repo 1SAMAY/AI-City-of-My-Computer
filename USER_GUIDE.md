@@ -1,0 +1,54 @@
+# AI City of My Computer — User Guide
+
+## Start
+
+Install with the unsigned NSIS installer, or extract the portable ZIP and run `AI City of My Computer.exe`. The first launch scans installed applications and creates the city locally. No login or internet connection is required.
+
+## Move through the city
+
+- `W`, `A`, `S`, `D`: fly forward, left, backward, and right
+- Drag with the pointer: look around
+- Click a building: select it and open its application details
+- Click an application in the left list: select and fly to its building
+- `Esc`: close the current selection
+
+## Find applications
+
+- **Search applications** filters the left list by its visible label.
+- **District** filters applications by rule-based category.
+- **Active now** shows only reliably matched running applications.
+- **Refresh City** performs a new installed-application scan.
+
+Processes without reliable identity evidence stay in the `Unknown` count. AI City never guesses which application they belong to.
+
+## Graphics quality
+
+- **Eco** reduces resolution and disables glow for the best chance of usable performance on lower-end hardware.
+- **Balanced** is the default and targets a good quality/performance tradeoff.
+- **High** uses native resolution and stronger visual effects.
+
+The current checkpoint uses manual quality modes. Automatic adaptation is planned for a later milestone.
+
+## Privacy modes
+
+- **Show app names** displays full names.
+- **Names on selection** uses generic labels until a building is selected.
+- **Generic labels** hides names and publisher/version details.
+
+Privacy and quality choices are saved locally. The application has no telemetry, analytics, cloud APIs, or remote database.
+
+## Building identity
+
+The building ID is based on stable evidence rather than the installed version. Updating an application should keep its existing design and position. If an application is uninstalled, its building leaves the active city while its former location remains archived locally. A reinstall can reclaim that location when the same stable identity is detected.
+
+## Minimized behavior
+
+When minimized, AI City stops 3D rendering and changes activity monitoring from every 5 seconds to every 30 seconds. Rendering and normal monitoring resume when the window is restored.
+
+## Troubleshooting
+
+- **The app is absent:** it may be a hidden system/helper component, lack a normal uninstall registration, or be a packaged component without a launch entry.
+- **An active app is not glowing:** the process did not provide an unambiguous executable or install-path match. This conservative behavior prevents false identity claims.
+- **Low frame rate:** choose Eco mode and close other GPU-heavy applications.
+- **SmartScreen warning:** version 0.1 is unsigned. Verify the SHA-256 checksum before running it.
+- **Blank window:** repair or install the Microsoft Edge WebView2 Runtime, then restart AI City.
