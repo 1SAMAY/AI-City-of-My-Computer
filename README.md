@@ -4,6 +4,8 @@ AI City turns installed Windows applications into a private, interactive cyberpu
 
 This repository currently contains the first verified vertical slice, not the entire long-term product vision.
 
+Development now follows the gated [15-day completion roadmap](ROADMAP.md). Current daily evidence is recorded in [reports/DAY-01-BASELINE.md](reports/DAY-01-BASELINE.md).
+
 ## What works now
 
 - Discovers traditional Win32 applications from Windows uninstall registry entries.
@@ -79,6 +81,7 @@ src-tauri/src/          Rust inventory and process matching
 src-tauri/icons/        Original AI City icon sources
 reports/                Verified checkpoint report and UI evidence
 releases/               Installer, portable ZIP, and checksums
+ROADMAP.md               Gated 15-day completion plan
 USER_GUIDE.md           End-user controls and privacy behavior
 ```
 
