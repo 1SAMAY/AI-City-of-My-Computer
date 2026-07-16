@@ -28,6 +28,8 @@ This roadmap continues from the verified vertical slice already shipped. A day i
 - Prefer one smallest safe implementation over speculative infrastructure.
 - Run `npm.cmd run check` every day. Add a live Windows or GUI smoke test when the change affects native discovery, monitoring, rendering, or interaction.
 - Record evidence and honest limitations in `reports/`, then commit and push the day's scoped branch.
+- Merge each daily PR into `main` after automated checks, milestone tests, regression checks, applicable performance targets, documentation, and the day's acceptance gate pass. Do not wait for manual approval unless a critical blocker, security issue, or major architectural decision appears.
+- Use the current development PC during development. Day 14-15 testing must be runnable on future clean Windows 10 and Windows 11 machines; if those machines are unavailable, report the tests as unverified instead of claiming completion.
 - Remain unsigned until a valid code-signing certificate is provided.
 
 ## Definition of v0.1 complete
