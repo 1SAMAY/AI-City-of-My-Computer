@@ -4,12 +4,13 @@ AI City turns installed Windows applications into a private, interactive cyberpu
 
 This repository currently contains the first verified vertical slice, not the entire long-term product vision.
 
-Development now follows the gated [15-day completion roadmap](ROADMAP.md). Current daily evidence is recorded in [reports/DAY-02-SQLITE.md](reports/DAY-02-SQLITE.md).
+Development now follows the gated [15-day completion roadmap](ROADMAP.md). Current daily evidence is recorded in [reports/DAY-03-DISCOVERY.md](reports/DAY-03-DISCOVERY.md).
 
 ## What works now
 
 - Discovers traditional Win32 applications from Windows uninstall registry entries.
 - Discovers launchable Microsoft Store/packaged applications through the native Windows Package Manager API.
+- Reconciles a Win32 registration with a Store package only when the registry explicitly reports the same `PackageFamilyName`. Similar names or publishers alone never trigger a merge.
 - Hides known runtimes, redistributables, updates, drivers, frameworks, helpers, and system components by default.
 - Gives each application a stable, version-independent ID and retains its building location locally after uninstall, ready for a later reinstall.
 - Stores settings and the stable building-layout archive in a bundled local SQLite database. Existing WebView localStorage data migrates once; invalid JSON is archived and a corrupt database is quarantined before a clean replacement is created.
@@ -50,7 +51,7 @@ cd "C:\path\to\AI-City"
 npm.cmd run check
 ```
 
-This compiles the frontend, runs the Rust unit tests, and treats Clippy warnings as errors.
+This compiles the frontend, verifies archived-layout restoration, runs the Rust unit tests, and treats Clippy warnings as errors.
 
 ## Build
 

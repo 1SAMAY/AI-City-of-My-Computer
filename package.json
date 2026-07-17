@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
-    "check": "npm run build && cargo test --manifest-path src-tauri/Cargo.toml && cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings",
+    "test:layout": "tsc src/layout.ts src/layout.test.ts --target ES2022 --module ES2022 --moduleResolution bundler --skipLibCheck --outDir .layout-test && node .layout-test/layout.test.js",
+    "check": "npm run build && npm run test:layout && cargo test --manifest-path src-tauri/Cargo.toml && cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings",
     "preview": "vite preview",
     "tauri": "tauri"
   },

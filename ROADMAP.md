@@ -6,7 +6,7 @@ This roadmap continues from the verified vertical slice already shipped. A day i
 | --- | --- | --- | --- |
 | 1 | Baseline audit, acceptance gates, ranked issue list | Build/tests pass, release hashes match, privacy boundary is rechecked, remaining work is ranked | Complete (2026-07-16) |
 | 2 | SQLite persistence and recovery | Settings and stable layout survive restart; existing localStorage data migrates once; corrupt data recovers safely | Complete (2026-07-17) |
-| 3 | Discovery deduplication and reinstall restoration | Win32/Store duplicates are reconciled only with reliable evidence; uninstall/reinstall restores location | Pending |
+| 3 | Discovery deduplication and reinstall restoration | Win32/Store duplicates are reconciled only with reliable evidence; uninstall/reinstall restores location | Complete (2026-07-17) |
 | 4 | Process matching and monitoring resilience | Ambiguous processes remain Unknown; monitoring failure degrades visibly and recovers | Pending |
 | 5 | Procedural building identity | Stable app attributes produce deterministic, visibly distinct building forms | Pending |
 | 6 | Roads, districts, and persistent city layout | District placement and road connections are deterministic and remain stable across refreshes | Pending |
