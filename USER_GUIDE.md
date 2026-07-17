@@ -35,7 +35,7 @@ The current checkpoint uses manual quality modes. Automatic adaptation is planne
 - **Names on selection** uses generic labels until a building is selected.
 - **Generic labels** hides names and publisher/version details.
 
-Privacy and quality choices are saved locally. The application has no telemetry, analytics, cloud APIs, or remote database.
+Privacy and quality choices are saved in a local SQLite database. The application has no telemetry, analytics, cloud APIs, or remote database.
 
 ## Building identity
 
@@ -52,3 +52,8 @@ When minimized, AI City stops 3D rendering and changes activity monitoring from 
 - **Low frame rate:** choose Eco mode and close other GPU-heavy applications.
 - **SmartScreen warning:** version 0.1 is unsigned. Verify the SHA-256 checksum before running it.
 - **Blank window:** repair or install the Microsoft Edge WebView2 Runtime, then restart AI City.
+- **Persistence recovery warning:** AI City found invalid local data and restored a safe state. Invalid JSON remains in the database's recovery table. A physically corrupt database is preserved beside the replacement as `ai-city.corrupt-<timestamp>.db`.
+
+## Local data
+
+AI City stores settings and archived building positions in `%APPDATA%\com.samay.aicity\ai-city.db`. The first launch after upgrading from the initial checkpoint migrates existing browser-local data once. No database service, account, or internet connection is required.

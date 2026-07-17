@@ -30,6 +30,19 @@ interface ActivityResult {
   sampledAt: number;
 }
 
+interface PersistentState {
+  settings: string | null;
+  layout: string | null;
+  migrated: boolean;
+  recovered: boolean;
+  recoveryArchive: string | null;
+}
+
+interface SaveResult {
+  recovered: boolean;
+  recoveryArchive: string | null;
+}
+
 type PrivacyMode = "full" | "selected" | "generic";
 
 interface Settings {
@@ -57,8 +70,8 @@ const DISTRICT_CENTERS: Record<string, { x: number; z: number }> = {
 };
 
 let apps: AppView[] = [];
-let layout = loadLayout();
-let settings = loadSettings();
+let layout: Record<string, BuildingLayout> = {};
+let settings: Settings = { ...DEFAULT_SETTINGS };
 let city: CityRenderer;
 let selectedId: string | null = null;
 let paused = false;
@@ -71,9 +84,9 @@ const required = <T extends HTMLElement>(id: string): T => {
   return element as T;
 };
 
-function loadSettings(): Settings {
+function parseSettings(raw: string | null): Settings {
   try {
-    const value = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "null") as Partial<Settings> | null;
+    const value = JSON.parse(raw ?? "null") as Partial<Settings> | null;
     return {
       privacy: ["full", "selected", "generic"].includes(value?.privacy ?? "")
         ? (value?.privacy as PrivacyMode)
@@ -91,9 +104,9 @@ function loadSettings(): Settings {
   }
 }
 
-function loadLayout(): Record<string, BuildingLayout> {
+function parseLayout(raw: string | null): Record<string, BuildingLayout> {
   try {
-    const value = JSON.parse(localStorage.getItem(LAYOUT_KEY) ?? "{}") as Record<
+    const value = JSON.parse(raw ?? "{}") as Record<
       string,
       Partial<BuildingLayout>
     >;
@@ -113,12 +126,75 @@ function loadLayout(): Record<string, BuildingLayout> {
   }
 }
 
+async function writePersistentState(key: "settings" | "layout", value: string): Promise<SaveResult> {
+  return invoke<SaveResult>("save_persistent_state", { key, value });
+}
+
+function saveWithFallback(key: "settings" | "layout", value: string): void {
+  const fallbackKey = key === "settings" ? SETTINGS_KEY : LAYOUT_KEY;
+  void writePersistentState(key, value)
+    .then((result) => {
+      localStorage.removeItem(fallbackKey);
+      if (result.recovered) {
+        showNotice("Corrupt local data was quarantined and SQLite persistence was restored.", "warning");
+      }
+    })
+    .catch((error) => {
+      localStorage.setItem(fallbackKey, value);
+      showNotice(
+        `SQLite persistence is temporarily unavailable; ${key} were retained in the local fallback. ${String(error)}`,
+        "warning",
+      );
+    });
+}
+
 function saveSettings(): void {
-  localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  saveWithFallback("settings", JSON.stringify(settings));
 }
 
 function saveLayout(): void {
-  localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout));
+  saveWithFallback("layout", JSON.stringify(layout));
+}
+
+async function loadPersistentState(): Promise<string> {
+  const legacySettings = localStorage.getItem(SETTINGS_KEY);
+  const legacyLayout = localStorage.getItem(LAYOUT_KEY);
+  let persisted: PersistentState;
+
+  try {
+    persisted = await invoke<PersistentState>("load_persistent_state", {
+      legacySettings,
+      legacyLayout,
+    });
+  } catch (error) {
+    settings = parseSettings(legacySettings);
+    layout = parseLayout(legacyLayout);
+    return `SQLite persistence is unavailable; this session is using the local browser fallback. ${String(error)}`;
+  }
+
+  settings = parseSettings(persisted.settings);
+  layout = parseLayout(persisted.layout);
+  try {
+    await writePersistentState("settings", JSON.stringify(settings));
+    await writePersistentState("layout", JSON.stringify(layout));
+    if (persisted.migrated) {
+      localStorage.removeItem(SETTINGS_KEY);
+      localStorage.removeItem(LAYOUT_KEY);
+    }
+  } catch (error) {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+    localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout));
+    return `The local database was read, but its normalized state could not be saved. A browser fallback was retained. ${String(error)}`;
+  }
+
+  if (persisted.recovered) {
+    return persisted.recoveryArchive
+      ? "Corrupt local data was quarantined and a fresh SQLite database was created."
+      : "Invalid legacy data was archived locally and safe defaults were restored.";
+  }
+  return persisted.migrated
+    ? "Local persistence was initialized in SQLite; any existing browser data was migrated once."
+    : "";
 }
 
 function hash32(value: string): number {
@@ -390,6 +466,7 @@ function bindControls(): void {
 }
 
 async function start(): Promise<void> {
+  const persistenceNotice = await loadPersistentState();
   const canvas = required<HTMLCanvasElement>("city-canvas");
   city = new CityRenderer(
     canvas,
@@ -407,6 +484,7 @@ async function start(): Promise<void> {
   bindControls();
   await bindWindowState();
   await refreshInventory();
+  if (persistenceNotice) showNotice(persistenceNotice, "warning");
   void activityLoop();
 }
 
