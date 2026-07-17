@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { BuildingLayout, CityRenderer, QualityMode } from "./city";
+import { ensureLayout } from "./layout";
 import "./styles.css";
 
 interface AppInfo {
@@ -10,6 +11,7 @@ interface AppInfo {
   version: string;
   sourceType: string;
   category: string;
+  legacyIds: string[];
 }
 
 interface AppView extends AppInfo {
@@ -58,17 +60,6 @@ const DEFAULT_SETTINGS: Settings = {
   quality: "balanced",
   reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
 };
-const DISTRICT_CENTERS: Record<string, { x: number; z: number }> = {
-  Gaming: { x: -62, z: -62 },
-  Development: { x: 62, z: -62 },
-  Creative: { x: -62, z: 62 },
-  Media: { x: 62, z: 62 },
-  Communication: { x: 0, z: 105 },
-  Productivity: { x: 0, z: -105 },
-  Utilities: { x: -112, z: 0 },
-  Other: { x: 112, z: 0 },
-};
-
 let apps: AppView[] = [];
 let layout: Record<string, BuildingLayout> = {};
 let settings: Settings = { ...DEFAULT_SETTINGS };
@@ -197,66 +188,6 @@ async function loadPersistentState(): Promise<string> {
     : "";
 }
 
-function hash32(value: string): number {
-  let hash = 0x811c9dc5;
-  for (let index = 0; index < value.length; index += 1) {
-    hash ^= value.charCodeAt(index);
-    hash = Math.imul(hash, 0x01000193);
-  }
-  return hash >>> 0;
-}
-
-function ensureLayout(inventory: AppInfo[]): void {
-  const occupied = new Set(Object.values(layout).map((item) => `${item.x.toFixed(1)},${item.z.toFixed(1)}`));
-  let changed = false;
-
-  for (const app of inventory) {
-    if (layout[app.id]) continue;
-    const district = DISTRICT_CENTERS[app.category] ? app.category : "Other";
-    const center = DISTRICT_CENTERS[district];
-    const hash = hash32(app.id);
-    const width = 19;
-    const slots = width * width;
-    let placed = false;
-
-    for (let probe = 0; probe < slots; probe += 1) {
-      const slot = (hash + probe * 37) % slots;
-      const x = center.x + ((slot % width) - 9) * 5.2;
-      const z = center.z + (Math.floor(slot / width) - 9) * 5.2;
-      const key = `${x.toFixed(1)},${z.toFixed(1)}`;
-      if (occupied.has(key)) continue;
-      occupied.add(key);
-      layout[app.id] = {
-        x,
-        z,
-        height: 5 + ((hash >>> 8) % 18),
-        rotation: ((hash >>> 20) % 4) * (Math.PI / 2),
-        style: (hash >>> 28) % 3,
-        district,
-      };
-      placed = true;
-      changed = true;
-      break;
-    }
-
-    if (!placed) {
-      const overflow = Object.keys(layout).length;
-      const x = 180 + (overflow % 20) * 5.2;
-      const z = -50 + Math.floor(overflow / 20) * 5.2;
-      layout[app.id] = {
-        x,
-        z,
-        height: 5 + ((hash >>> 8) % 18),
-        rotation: 0,
-        style: hash % 3,
-        district,
-      };
-      changed = true;
-    }
-  }
-  if (changed) saveLayout();
-}
-
 function privacyName(app: AppView, revealSelected = false): string {
   if (settings.privacy === "full" || (settings.privacy === "selected" && revealSelected)) {
     return app.displayName;
@@ -357,7 +288,7 @@ async function refreshInventory(): Promise<void> {
   try {
     const result = await invoke<InventoryResult>("refresh_inventory");
     apps = result.apps.map((app) => ({ ...app, active: false, matchedProcessCount: 0 }));
-    ensureLayout(result.apps);
+    if (ensureLayout(result.apps, layout)) saveLayout();
     city.setApps(apps, layout);
     renderCategories();
     renderAppList();

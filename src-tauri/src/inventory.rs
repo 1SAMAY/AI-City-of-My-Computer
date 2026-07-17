@@ -22,6 +22,7 @@ pub struct AppInfo {
     pub version: String,
     pub source_type: String,
     pub category: String,
+    pub legacy_ids: Vec<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -176,14 +177,17 @@ fn discover_win32(
         }
 
         let version = text_value(&key, "DisplayVersion");
-        let identity = format!(
-            "win32|{}|{}",
-            normalized_identity_part(&publisher),
-            normalized_identity_part(&display_name)
-        );
+        let legacy_id = stable_id(&win32_identity(&publisher, &display_name));
+        let package_family = text_value(&key, "PackageFamilyName");
+        let id = if package_family.is_empty() {
+            legacy_id.clone()
+        } else {
+            stable_id(&packaged_identity(&package_family))
+        };
         let mut record = AppRecord {
             info: AppInfo {
-                id: stable_id(&identity),
+                legacy_ids: (id != legacy_id).then_some(legacy_id).into_iter().collect(),
+                id,
                 display_name: display_name.trim().to_string(),
                 publisher: publisher.trim().to_string(),
                 version,
@@ -282,7 +286,7 @@ fn discover_packaged(
         let version = id.Version()?;
         let mut record = AppRecord {
             info: AppInfo {
-                id: stable_id(&format!("packaged|{family_name}")),
+                id: stable_id(&packaged_identity(&family_name)),
                 display_name: display_name.clone(),
                 publisher: publisher.clone(),
                 version: format!(
@@ -291,6 +295,7 @@ fn discover_packaged(
                 ),
                 source_type: "Microsoft Store".to_string(),
                 category: classify(&display_name, &publisher).to_string(),
+                legacy_ids: Vec::new(),
             },
             match_roots: Vec::new(),
             match_executables: Vec::new(),
@@ -309,9 +314,15 @@ fn discover_packaged(
 fn merge_record(apps: &mut HashMap<String, AppRecord>, incoming: AppRecord) {
     let id = incoming.info.id.clone();
     if let Some(current) = apps.get_mut(&id) {
+        if current.info.source_type != incoming.info.source_type {
+            current.info.source_type = "Win32 + Microsoft Store".to_string();
+        }
         if current.info.version.is_empty() {
             current.info.version = incoming.info.version;
         }
+        current.info.legacy_ids.extend(incoming.info.legacy_ids);
+        current.info.legacy_ids.sort();
+        current.info.legacy_ids.dedup();
         current.match_roots.extend(incoming.match_roots);
         current.match_executables.extend(incoming.match_executables);
         deduplicate_paths(&mut current.match_roots);
@@ -476,6 +487,18 @@ fn normalized_identity_part(value: &str) -> String {
         .chars()
         .filter(|character| character.is_alphanumeric())
         .collect()
+}
+
+fn win32_identity(publisher: &str, display_name: &str) -> String {
+    format!(
+        "win32|{}|{}",
+        normalized_identity_part(publisher),
+        normalized_identity_part(display_name)
+    )
+}
+
+fn packaged_identity(package_family: &str) -> String {
+    format!("packaged|{}", package_family.trim())
 }
 
 fn stable_id(identity: &str) -> String {
@@ -644,11 +667,51 @@ mod tests {
 
     #[test]
     fn stable_identity_does_not_include_version() {
-        let identity = "win32|microsoft|visualstudiocode";
-        assert_eq!(stable_id(identity), stable_id(identity));
+        let identity = win32_identity("Microsoft", "Visual Studio Code");
+        assert_eq!(stable_id(&identity), stable_id(&identity));
         assert_ne!(
-            stable_id(identity),
+            stable_id(&identity),
             stable_id("win32|microsoft|visualstudio")
+        );
+    }
+
+    #[test]
+    fn only_explicit_package_family_reconciles_sources() {
+        let family = "Contoso.Photos_123456789abcd";
+        let legacy_id = stable_id(&win32_identity("Contoso", "Contoso Photos"));
+        let shared_id = stable_id(&packaged_identity(family));
+        let record = |id: String, source: &str, legacy_ids: Vec<String>| AppRecord {
+            info: AppInfo {
+                id,
+                display_name: "Contoso Photos".into(),
+                publisher: "Contoso".into(),
+                version: "1.0".into(),
+                source_type: source.into(),
+                category: "Creative".into(),
+                legacy_ids,
+            },
+            match_roots: Vec::new(),
+            match_executables: Vec::new(),
+        };
+
+        let mut apps = HashMap::new();
+        merge_record(
+            &mut apps,
+            record(shared_id.clone(), "Win32", vec![legacy_id.clone()]),
+        );
+        merge_record(
+            &mut apps,
+            record(shared_id.clone(), "Microsoft Store", Vec::new()),
+        );
+        assert_eq!(apps.len(), 1);
+        assert_eq!(apps[&shared_id].info.source_type, "Win32 + Microsoft Store");
+        assert_eq!(apps[&shared_id].info.legacy_ids, vec![legacy_id.clone()]);
+
+        merge_record(&mut apps, record(legacy_id, "Win32", Vec::new()));
+        assert_eq!(
+            apps.len(),
+            2,
+            "matching names alone must not be deduplicated"
         );
     }
 
@@ -733,6 +796,7 @@ mod tests {
                 version: String::new(),
                 source_type: "Win32".into(),
                 category: "Other".into(),
+                legacy_ids: Vec::new(),
             },
             match_roots: vec![PathBuf::from(r"C:\Apps\Shared")],
             match_executables: Vec::new(),
@@ -758,10 +822,15 @@ mod tests {
         let packaged = discovered
             .records
             .iter()
-            .filter(|app| app.info.source_type == "Microsoft Store")
+            .filter(|app| app.info.source_type.contains("Microsoft Store"))
+            .count();
+        let reconciled = discovered
+            .records
+            .iter()
+            .filter(|app| app.info.source_type == "Win32 + Microsoft Store")
             .count();
         println!(
-            "visible={}, win32={win32}, packaged={packaged}, hidden={}, warnings={:?}",
+            "visible={}, win32={win32}, packaged={packaged}, reconciled={reconciled}, hidden={}, warnings={:?}",
             discovered.records.len(),
             discovered.hidden_count,
             discovered.warnings
