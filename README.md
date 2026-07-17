@@ -4,7 +4,7 @@ AI City turns installed Windows applications into a private, interactive cyberpu
 
 This repository currently contains the first verified vertical slice, not the entire long-term product vision.
 
-Development now follows the gated [15-day completion roadmap](ROADMAP.md). Current daily evidence is recorded in [reports/DAY-01-BASELINE.md](reports/DAY-01-BASELINE.md).
+Development now follows the gated [15-day completion roadmap](ROADMAP.md). Current daily evidence is recorded in [reports/DAY-02-SQLITE.md](reports/DAY-02-SQLITE.md).
 
 ## What works now
 
@@ -12,6 +12,7 @@ Development now follows the gated [15-day completion roadmap](ROADMAP.md). Curre
 - Discovers launchable Microsoft Store/packaged applications through the native Windows Package Manager API.
 - Hides known runtimes, redistributables, updates, drivers, frameworks, helpers, and system components by default.
 - Gives each application a stable, version-independent ID and retains its building location locally after uninstall, ready for a later reinstall.
+- Stores settings and the stable building-layout archive in a bundled local SQLite database. Existing WebView localStorage data migrates once; invalid JSON is archived and a corrupt database is quarantined before a clean replacement is created.
 - Marks a building active only when a running executable has a reliable exact-name or install-path match. Everything else remains `Unknown`.
 - Renders a procedural neon city with a free-fly camera, selectable buildings, application search, district filters, active-only filtering, privacy modes, and Eco/Balanced/High quality modes.
 - Stops the Babylon.js render loop when the window is minimized and reduces activity sampling from 5 seconds to 30 seconds.
@@ -69,7 +70,9 @@ Build-time internet access may be required for approved Node, Rust, Tauri, or in
 
 ## Local data and privacy
 
-Settings and the building-layout archive are JSON values stored in the app's WebView local storage on this computer. Uninstalling an application removes it from the active inventory but does not delete its saved location. Use the privacy selector to show full names, reveal names only on selection, or display generic labels.
+Settings and the building-layout archive are JSON values stored in `%APPDATA%\com.samay.aicity\ai-city.db`. SQLite is compiled into the application, so no database service or runtime download is needed. On the first Day 2-or-newer launch, valid values from the previous WebView localStorage are migrated once and then removed from that store. Invalid values are retained in a local recovery table; a physically corrupt database is renamed to `ai-city.corrupt-<timestamp>.db` before a fresh database is created.
+
+Uninstalling an application removes it from the active inventory but does not delete its saved location. Use the privacy selector to show full names, reveal names only on selection, or display generic labels.
 
 The discovery code is read-only. It does not uninstall, launch, update, or alter applications.
 
