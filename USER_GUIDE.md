@@ -4,6 +4,8 @@
 
 Install with the unsigned NSIS installer, or extract the portable ZIP and run `AI City of My Computer.exe`. The first launch scans installed applications and creates the city locally. No login or internet connection is required.
 
+The first launch also opens a short privacy and controls guide. Choose **Help & Privacy** or press `?` to reopen it later. All controls and application rows are reachable with `Tab`; the cyan outline shows keyboard focus. Press `/` to focus application search and `R` to refresh the city when focus is not inside a text or selection control.
+
 ## Move through the city
 
 - `W`, `A`, `S`, `D`: fly forward, left, backward, and right

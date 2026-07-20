@@ -50,7 +50,8 @@ input {
 
 button:focus-visible,
 select:focus-visible,
-input:focus-visible {
+input:focus-visible,
+#city-canvas:focus-visible {
   outline: 2px solid var(--cyan);
   outline-offset: 2px;
 }
@@ -371,6 +372,19 @@ input[type="checkbox"]:checked::after {
   cursor: not-allowed;
   opacity: 0.45;
 }
+
+.text-action {
+  width: 100%;
+  margin-top: 10px;
+  border: 0;
+  color: var(--muted);
+  background: transparent;
+  cursor: pointer;
+  font: 9px "Cascadia Mono", Consolas, monospace;
+  letter-spacing: 0.1em;
+}
+
+.text-action:hover { color: var(--cyan); }
 
 .app-index {
   display: flex;
@@ -768,6 +782,27 @@ dd {
   margin-left: auto;
   color: var(--green);
   border: 0;
+}
+
+dialog {
+  width: min(560px, calc(100vw - 48px));
+  padding: 28px;
+  border: 1px solid rgba(18, 217, 255, 0.58);
+  color: #d8efff;
+  background: #050d19;
+  box-shadow: 0 0 60px rgba(18, 217, 255, 0.18);
+}
+
+dialog::backdrop { background: rgba(0, 3, 9, 0.82); }
+dialog h1 { margin: 0 0 14px; color: #fff; font-size: 24px; }
+dialog p,
+dialog li { color: #a9c5d7; font-size: 13px; line-height: 1.6; }
+dialog ul { padding-left: 20px; }
+dialog kbd {
+  padding: 1px 5px;
+  border: 1px solid #3c6176;
+  color: var(--cyan);
+  background: #020812;
 }
 
 @media (max-width: 1200px) {

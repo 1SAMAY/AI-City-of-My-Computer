@@ -5,6 +5,7 @@ import { CameraMode, CityRenderer, QualityMode } from "./city";
 import { BuildingLayout, buildingForm, ensureLayout } from "./layout";
 import { initialQuality } from "./quality";
 import { AdaptiveQualityGovernor } from "./performance";
+import { shortcutAction } from "./shortcuts";
 import "./styles.css";
 
 interface AppInfo {
@@ -63,6 +64,7 @@ interface Settings {
   quality: QualityMode;
   qualityManual: boolean;
   reducedMotion: boolean;
+  onboarded: boolean;
 }
 
 const SETTINGS_KEY = "ai-city-settings-v1";
@@ -72,6 +74,7 @@ const DEFAULT_SETTINGS: Settings = {
   quality: "balanced",
   qualityManual: false,
   reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+  onboarded: false,
 };
 let apps: AppView[] = [];
 let layout: Record<string, BuildingLayout> = {};
@@ -111,6 +114,7 @@ function parseSettings(raw: string | null): Settings {
         typeof value?.reducedMotion === "boolean"
           ? value.reducedMotion
           : DEFAULT_SETTINGS.reducedMotion,
+      onboarded: value?.onboarded === true,
     };
   } catch {
     return { ...DEFAULT_SETTINGS };
@@ -336,6 +340,11 @@ function showNotice(message: string, kind: "info" | "warning" | "error" = "info"
   notice.toggleAttribute("hidden", !message);
 }
 
+function openOnboarding(): void {
+  const dialog = required<HTMLDialogElement>("onboarding");
+  if (!dialog.open) dialog.showModal();
+}
+
 function updateTourControl(active: boolean): void {
   const button = required<HTMLButtonElement>("tour-mode");
   button.textContent = active ? "STOP CITY TOUR" : "START CITY TOUR";
@@ -433,6 +442,13 @@ function bindControls(): void {
   required<HTMLInputElement>("active-only").addEventListener("change", renderAppList);
   required<HTMLButtonElement>("refresh").addEventListener("click", () => void refreshInventory());
   required<HTMLButtonElement>("close-details").addEventListener("click", () => city.select(null));
+  required<HTMLButtonElement>("open-help").addEventListener("click", openOnboarding);
+  required<HTMLButtonElement>("finish-onboarding").addEventListener("click", () => {
+    settings.onboarded = true;
+    saveSettings();
+    required<HTMLDialogElement>("onboarding").close();
+    required<HTMLCanvasElement>("city-canvas").focus();
+  });
 
   const quality = required<HTMLSelectElement>("quality");
   quality.value = settings.quality;
@@ -491,9 +507,21 @@ function bindControls(): void {
   updateTourControl(false);
 
   document.addEventListener("keydown", (event) => {
-    if (event.key !== "Escape") return;
-    if (cameraMode === "walk") setCameraMode("fly");
-    else city.select(null);
+    if (event.key === "Escape") {
+      if (cameraMode === "walk") setCameraMode("fly");
+      else city.select(null);
+      return;
+    }
+    const action = shortcutAction(
+      event.key,
+      event.target instanceof HTMLElement && event.target.matches("input, select, textarea"),
+      event.ctrlKey || event.altKey || event.metaKey,
+    );
+    if (!action) return;
+    event.preventDefault();
+    if (action === "search") required<HTMLInputElement>("search").focus();
+    else if (action === "refresh") void refreshInventory();
+    else openOnboarding();
   });
 }
 
@@ -528,6 +556,7 @@ async function start(): Promise<void> {
   city.setQuality(settings.quality);
   city.setReducedMotion(settings.reducedMotion);
   bindControls();
+  if (!settings.onboarded) openOnboarding();
   await bindWindowState();
   await refreshInventory();
   if (persistenceNotice) showNotice(persistenceNotice, "warning");
