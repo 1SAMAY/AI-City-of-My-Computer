@@ -20,6 +20,7 @@ pub struct AppInfo {
     pub display_name: String,
     pub publisher: String,
     pub version: String,
+    pub installed_size_bytes: Option<u64>,
     pub source_type: String,
     pub category: String,
     pub legacy_ids: Vec<String>,
@@ -177,6 +178,7 @@ fn discover_win32(
         }
 
         let version = text_value(&key, "DisplayVersion");
+        let installed_size_bytes = estimated_size_bytes(&key);
         let legacy_id = stable_id(&win32_identity(&publisher, &display_name));
         let package_family = text_value(&key, "PackageFamilyName");
         let id = if package_family.is_empty() {
@@ -191,6 +193,7 @@ fn discover_win32(
                 display_name: display_name.trim().to_string(),
                 publisher: publisher.trim().to_string(),
                 version,
+                installed_size_bytes,
                 source_type: "Win32".to_string(),
                 category: classify(&display_name, &publisher).to_string(),
             },
@@ -293,6 +296,7 @@ fn discover_packaged(
                     "{}.{}.{}.{}",
                     version.Major, version.Minor, version.Build, version.Revision
                 ),
+                installed_size_bytes: None,
                 source_type: "Microsoft Store".to_string(),
                 category: classify(&display_name, &publisher).to_string(),
                 legacy_ids: Vec::new(),
@@ -319,6 +323,9 @@ fn merge_record(apps: &mut HashMap<String, AppRecord>, incoming: AppRecord) {
         }
         if current.info.version.is_empty() {
             current.info.version = incoming.info.version;
+        }
+        if current.info.installed_size_bytes.is_none() {
+            current.info.installed_size_bytes = incoming.info.installed_size_bytes;
         }
         current.info.legacy_ids.extend(incoming.info.legacy_ids);
         current.info.legacy_ids.sort();
@@ -380,6 +387,20 @@ fn best_match(executable: &Path, apps: &[AppRecord]) -> Option<usize> {
 
 fn text_value(key: &RegKey, name: &str) -> String {
     clean_text(&key.get_value::<String, _>(name).unwrap_or_default())
+}
+
+fn estimated_size_bytes(key: &RegKey) -> Option<u64> {
+    key.get_value::<u64, _>("EstimatedSize")
+        .ok()
+        .or_else(|| key.get_value::<u32, _>("EstimatedSize").ok().map(u64::from))
+        .and_then(kilobytes_to_bytes)
+}
+
+fn kilobytes_to_bytes(kilobytes: u64) -> Option<u64> {
+    const MAX_REASONABLE_APP_BYTES: u64 = 16 * 1024 * 1024 * 1024 * 1024;
+    kilobytes
+        .checked_mul(1024)
+        .filter(|bytes| *bytes > 0 && *bytes <= MAX_REASONABLE_APP_BYTES)
 }
 
 fn clean_text(value: &str) -> String {
@@ -672,6 +693,7 @@ mod tests {
                 display_name: id.into(),
                 publisher: String::new(),
                 version: String::new(),
+                installed_size_bytes: None,
                 source_type: "Win32".into(),
                 category: "Other".into(),
                 legacy_ids: Vec::new(),
@@ -702,6 +724,7 @@ mod tests {
                 display_name: "Contoso Photos".into(),
                 publisher: "Contoso".into(),
                 version: "1.0".into(),
+                installed_size_bytes: None,
                 source_type: source.into(),
                 category: "Creative".into(),
                 legacy_ids,
@@ -769,6 +792,14 @@ mod tests {
     #[test]
     fn registry_text_drops_control_characters() {
         assert_eq!(clean_text("Roblox Player\0\r\n"), "Roblox Player");
+    }
+
+    #[test]
+    fn installed_size_is_bounded_and_converted_from_kilobytes() {
+        assert_eq!(kilobytes_to_bytes(1024), Some(1024 * 1024));
+        assert_eq!(kilobytes_to_bytes(0), None);
+        assert_eq!(kilobytes_to_bytes(u64::MAX), None);
+        assert_eq!(kilobytes_to_bytes(17 * 1024 * 1024 * 1024), None);
     }
 
     #[test]
@@ -855,8 +886,13 @@ mod tests {
             .iter()
             .filter(|app| app.info.source_type == "Win32 + Microsoft Store")
             .count();
+        let sized = discovered
+            .records
+            .iter()
+            .filter(|app| app.info.installed_size_bytes.is_some())
+            .count();
         println!(
-            "visible={}, win32={win32}, packaged={packaged}, reconciled={reconciled}, hidden={}, warnings={:?}",
+            "visible={}, win32={win32}, packaged={packaged}, reconciled={reconciled}, sized={sized}, hidden={}, warnings={:?}",
             discovered.records.len(),
             discovered.hidden_count,
             discovered.warnings

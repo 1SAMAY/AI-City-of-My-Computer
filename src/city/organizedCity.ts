@@ -1,5 +1,5 @@
 import { CITY_DIMENSIONS as city } from "../config/cityDimensions.js";
-import { buildingForm } from "../layout.js";
+import { resolveBuildingDesign } from "./buildingDesign.js";
 
 export type RoadType = "main-avenue" | "district-road" | "secondary-street" | "service-road";
 export type RoadDirection = "horizontal" | "vertical";
@@ -74,6 +74,8 @@ export interface OrganizedBuilding {
   depth: number;
   rotation: number;
   style: number;
+  normalizedSize: number;
+  sizeSource: "installed" | "default";
   roadFacingDirection: RoadFacingDirection;
   entrancePosition: Point2;
   archived: boolean;
@@ -365,18 +367,20 @@ function entrancePosition(plot: BuildingPlot): Point2 {
 }
 
 function placementFor(app: OrganizedApp, plot: BuildingPlot): OrganizedBuilding {
-  const form = buildingForm(app.id);
+  const design = resolveBuildingDesign(app, plot);
   return {
     appId: app.id,
     plotId: plot.plotId,
     district: plot.districtId,
     x: plot.position.x,
     z: plot.position.z,
-    height: Math.min(form.height, plot.maximumHeight),
-    width: Math.min(form.width, plot.width - city.buildingSetback * 2),
-    depth: Math.min(form.depth, plot.depth - city.buildingSetback * 2),
+    height: design.height,
+    width: design.width,
+    depth: design.depth,
     rotation: plot.rotation,
-    style: form.style,
+    style: design.style,
+    normalizedSize: design.normalizedSize,
+    sizeSource: design.sizeSource,
     roadFacingDirection: plot.roadFacingDirection,
     entrancePosition: entrancePosition(plot),
     archived: false,

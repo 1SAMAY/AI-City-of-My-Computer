@@ -13,6 +13,7 @@ interface AppInfo {
   displayName: string;
   publisher: string;
   version: string;
+  installedSizeBytes: number | null;
   sourceType: string;
   category: string;
   legacyIds: string[];
