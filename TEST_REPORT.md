@@ -119,7 +119,15 @@ An extended run beyond 30 minutes was not performed.
 
 ## Release/package verification
 
-Final installer, portable/source archive, hash, extraction, signature-state, portable launch, and source-version results will be recorded after artifacts are generated from the committed release source.
+`scripts/Test-Release.ps1` completed with **PASS** for all non-runtime package checks:
+
+- the installer, portable ZIP, source ZIP, and checksum file were present;
+- all three SHA-256 entries matched and no extra checksum entry was present;
+- the portable ZIP extracted with the executable and all required documents;
+- the source ZIP extracted with version 0.1.1 metadata and excluded dependencies, frontend/Rust build output, Git metadata, and prior release binaries; and
+- the installer and portable executable both reported `NotSigned`, as expected without a certificate.
+
+The executable extracted from the final portable ZIP reported product version 0.1.1 and SHA-256 `9FFD564D7D32F9D3A9BC25C4D715C4A265A8A2A116E1255891F5E493CAD88665`, identical to the optimized release executable. A launch reached the **AI City of My Computer** main window and accepted a clean close without changing the existing production database. Windows reported the second concurrent instance as not responding at the 12-second observation while a user-owned v0.1.0 instance remained active. A repeated production-identity launch was deliberately not attempted because it could interfere with that live profile. Consequently, an isolated clean-profile launch of the final production-identifier artifact is **not claimed**; packaged runtime evidence comes from the separate-identifier exact-source candidate and its 30-minute soak.
 
 ## Not executed / unverified
 
