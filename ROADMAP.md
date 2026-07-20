@@ -9,7 +9,7 @@ This roadmap continues from the verified vertical slice already shipped. A day i
 | 3 | Discovery deduplication and reinstall restoration | Win32/Store duplicates are reconciled only with reliable evidence; uninstall/reinstall restores location | Complete (2026-07-17) |
 | 4 | Process matching and monitoring resilience | Ambiguous processes remain Unknown; monitoring failure degrades visibly and recovers | Complete (2026-07-20) |
 | 5 | Procedural building identity | Stable app attributes produce deterministic, visibly distinct building forms | Complete (2026-07-20) |
-| 6 | Roads, districts, and persistent city layout | District placement and road connections are deterministic and remain stable across refreshes | Pending |
+| 6 | Roads, districts, and persistent city layout | District placement and road connections are deterministic and remain stable across refreshes | Complete (2026-07-20) |
 | 7 | First-person camera | Walk controls, collision boundaries, exit control, and reduced-motion behavior pass a GUI smoke test | Pending |
 | 8 | Cinematic camera | A cancellable local tour works without overriding user control or causing motion when reduced motion is enabled | Pending |
 | 9 | Premium Gaming and Development landmarks | Original procedural landmarks are distinct, readable, and use no copied artwork | Pending |

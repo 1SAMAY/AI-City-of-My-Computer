@@ -45,6 +45,8 @@ The building ID is based on stable evidence rather than the installed version. U
 
 Each new stable identity deterministically selects its tower height, footprint, orientation, and procedural form. The four form families include rectangular, narrow slab, hexagonal, and tapered octagonal towers. Older saved cities receive deterministic footprint values without moving buildings or changing their saved height, orientation, or form.
 
+New buildings are placed within the district selected by the local category rules. Neon road routes connect each district to the system core. Once a building has a saved district and location, a refresh or later rule change does not silently move it.
+
 Some packaged applications also register a Win32 uninstall entry. AI City combines those records only when Windows provides the same exact package-family identity on both records. Matching names or publishers are not enough. When a reliable package identity replaces an older internal Win32 identity, the older identity remains an alias so its archived building design and location can be restored.
 
 ## Minimized behavior

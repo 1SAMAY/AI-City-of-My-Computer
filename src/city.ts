@@ -9,7 +9,7 @@ import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { MeshBuilder } from "@babylonjs/core/Meshes/meshBuilder";
 import { Scene } from "@babylonjs/core/scene";
-import type { BuildingLayout } from "./layout";
+import { districtRoads, type BuildingLayout } from "./layout";
 
 export type QualityMode = "eco" | "balanced" | "high";
 
@@ -156,24 +156,31 @@ export class CityRenderer {
     const roadMaterial = new StandardMaterial("road-material", this.scene);
     roadMaterial.diffuseColor = Color3.FromHexString("#07111e");
     roadMaterial.emissiveColor = Color3.FromHexString("#031a2a");
-    for (let offset = -150; offset <= 150; offset += 30) {
-      const horizontal = MeshBuilder.CreateBox(
-        `road-h-${offset}`,
-        { width: 330, height: 0.05, depth: 1.2 },
+    const laneMaterial = new StandardMaterial("lane-material", this.scene);
+    laneMaterial.emissiveColor = Color3.FromHexString("#075774");
+    for (const [index, road] of districtRoads().entries()) {
+      const surface = MeshBuilder.CreateBox(
+        `road-${index}-${road.district}`,
+        { width: road.width, height: 0.05, depth: road.depth },
         this.scene,
       );
-      horizontal.position.set(0, 0.03, offset);
-      horizontal.material = roadMaterial;
-      horizontal.isPickable = false;
+      surface.position.set(road.x, 0.03, road.z);
+      surface.material = roadMaterial;
+      surface.isPickable = false;
 
-      const vertical = MeshBuilder.CreateBox(
-        `road-v-${offset}`,
-        { width: 1.2, height: 0.05, depth: 330 },
+      const horizontal = road.width > road.depth;
+      const lane = MeshBuilder.CreateBox(
+        `lane-${index}-${road.district}`,
+        {
+          width: horizontal ? road.width : 0.08,
+          height: 0.02,
+          depth: horizontal ? 0.08 : road.depth,
+        },
         this.scene,
       );
-      vertical.position.set(offset, 0.03, 0);
-      vertical.material = roadMaterial;
-      vertical.isPickable = false;
+      lane.position.set(road.x, 0.065, road.z);
+      lane.material = laneMaterial;
+      lane.isPickable = false;
     }
   }
 

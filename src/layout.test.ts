@@ -1,4 +1,4 @@
-import { buildingForm, ensureLayout } from "./layout.js";
+import { DISTRICT_CENTERS, buildingForm, districtRoads, ensureLayout } from "./layout.js";
 import type { BuildingLayout } from "./layout.js";
 
 function check(value: unknown, message: string): void {
@@ -14,6 +14,30 @@ check(
 check(
   JSON.stringify(firstForm) !== JSON.stringify(buildingForm("app-distinct-form")),
   "different stable identities should produce visibly distinct form attributes",
+);
+const roads = districtRoads();
+check(
+  JSON.stringify(roads) === JSON.stringify(districtRoads()),
+  "district road connections should be deterministic",
+);
+for (const district of Object.keys(DISTRICT_CENTERS)) {
+  check(
+    roads.some((road) => road.district === district),
+    `${district} should have a road connection to the core`,
+  );
+}
+
+const stableDistrict: Record<string, BuildingLayout> = {};
+const changingApp = { id: "app-stable-district", category: "Gaming", legacyIds: [] };
+ensureLayout([changingApp], stableDistrict);
+const originalDistrict = JSON.stringify(stableDistrict[changingApp.id]);
+check(
+  !ensureLayout([{ ...changingApp, category: "Development" }], stableDistrict),
+  "refresh should not move an existing building when classification changes",
+);
+check(
+  JSON.stringify(stableDistrict[changingApp.id]) === originalDistrict,
+  "saved district placement should remain exact across refreshes",
 );
 const legacyApp = { id: "app-legacy", category: "Utilities", legacyIds: [] };
 check(ensureLayout([legacyApp], layout), "first install should create a building");
