@@ -15,7 +15,7 @@ interface LayoutApp {
   legacyIds: string[];
 }
 
-const DISTRICT_CENTERS: Record<string, { x: number; z: number }> = {
+export const DISTRICT_CENTERS: Record<string, { x: number; z: number }> = {
   Gaming: { x: -62, z: -62 },
   Development: { x: 62, z: -62 },
   Creative: { x: -62, z: 62 },
@@ -25,6 +25,39 @@ const DISTRICT_CENTERS: Record<string, { x: number; z: number }> = {
   Utilities: { x: -112, z: 0 },
   Other: { x: 112, z: 0 },
 };
+
+export interface RoadSegment {
+  district: string;
+  x: number;
+  z: number;
+  width: number;
+  depth: number;
+}
+
+export function districtRoads(): RoadSegment[] {
+  const roads: RoadSegment[] = [];
+  for (const [district, center] of Object.entries(DISTRICT_CENTERS)) {
+    if (center.x) {
+      roads.push({
+        district,
+        x: center.x / 2,
+        z: center.z,
+        width: Math.abs(center.x),
+        depth: 3.2,
+      });
+    }
+    if (center.z) {
+      roads.push({
+        district,
+        x: 0,
+        z: center.z / 2,
+        width: 3.2,
+        depth: Math.abs(center.z),
+      });
+    }
+  }
+  return roads;
+}
 
 function hash32(value: string): number {
   let hash = 0x811c9dc5;
