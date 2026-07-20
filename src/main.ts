@@ -57,6 +57,10 @@ interface SaveResult {
   recoveryArchive: string | null;
 }
 
+interface ExportResult {
+  path: string;
+}
+
 type PrivacyMode = "full" | "selected" | "generic";
 
 interface Settings {
@@ -88,6 +92,9 @@ let monitoringFailed = false;
 let cameraMode: CameraMode = "fly";
 let hardwareProfile: HardwareProfile | null = null;
 let qualityGovernor: AdaptiveQualityGovernor | null = null;
+let hiddenComponentCount = 0;
+let unknownProcessCount: number | null = 0;
+let inventoryWarnings: string[] = [];
 
 const required = <T extends HTMLElement>(id: string): T => {
   const element = document.getElementById(id);
@@ -340,6 +347,42 @@ function showNotice(message: string, kind: "info" | "warning" | "error" = "info"
   notice.toggleAttribute("hidden", !message);
 }
 
+async function exportLocalFile(kind: "backup" | "diagnostics"): Promise<void> {
+  const content = kind === "backup"
+    ? { schemaVersion: 1, product: "AI City of My Computer", exportedAt: new Date().toISOString(), settings, layout }
+    : {
+        schemaVersion: 1,
+        product: "AI City of My Computer",
+        version: "0.1.0",
+        createdAt: new Date().toISOString(),
+        platform: "Windows x64",
+        inventory: {
+          visibleApplications: apps.length,
+          activeApplications: apps.filter((app) => app.active).length,
+          hiddenComponents: hiddenComponentCount,
+          unknownProcesses: unknownProcessCount,
+          warnings: inventoryWarnings.slice(0, 20),
+        },
+        hardware: hardwareProfile,
+        runtime: {
+          quality: settings.quality,
+          qualityManual: settings.qualityManual,
+          reducedMotion: settings.reducedMotion,
+          renderingPaused: paused,
+        },
+        privacy: "No application names, publishers, versions, process names, or paths are included.",
+      };
+  try {
+    const result = await invoke<ExportResult>("export_local_file", {
+      kind,
+      content: JSON.stringify(content, null, 2),
+    });
+    showNotice(`${kind === "backup" ? "City backup" : "Diagnostic report"} saved locally: ${result.path}`);
+  } catch (error) {
+    showNotice(`Local export failed: ${String(error)}`, "error");
+  }
+}
+
 function openOnboarding(): void {
   const dialog = required<HTMLDialogElement>("onboarding");
   if (!dialog.open) dialog.showModal();
@@ -360,6 +403,8 @@ async function refreshInventory(): Promise<void> {
   showNotice("Reading installed application metadata. Nothing on your computer is changed.");
   try {
     const result = await invoke<InventoryResult>("refresh_inventory");
+    hiddenComponentCount = result.hiddenCount;
+    inventoryWarnings = result.warnings;
     apps = result.apps.map((app) => ({ ...app, active: false, matchedProcessCount: 0 }));
     if (ensureLayout(result.apps, layout)) saveLayout();
     city.setApps(apps, layout);
@@ -387,6 +432,7 @@ async function refreshActivity(): Promise<void> {
   sampleInFlight = true;
   try {
     const result = await invoke<ActivityResult>("sample_activity");
+    unknownProcessCount = result.unknownProcessCount;
     const recovered = monitoringFailed;
     monitoringFailed = false;
     city.updateActivity(applyActivity(apps, result.updates));
@@ -397,6 +443,7 @@ async function refreshActivity(): Promise<void> {
     renderDetails();
     if (recovered) showNotice("Activity monitoring recovered; live building state is current.");
   } catch (error) {
+    unknownProcessCount = null;
     monitoringFailed = true;
     city.updateActivity(applyActivity(apps, []));
     required("unknown-count").textContent = "N/A";
@@ -443,6 +490,8 @@ function bindControls(): void {
   required<HTMLButtonElement>("refresh").addEventListener("click", () => void refreshInventory());
   required<HTMLButtonElement>("close-details").addEventListener("click", () => city.select(null));
   required<HTMLButtonElement>("open-help").addEventListener("click", openOnboarding);
+  required<HTMLButtonElement>("backup-city").addEventListener("click", () => void exportLocalFile("backup"));
+  required<HTMLButtonElement>("export-diagnostics").addEventListener("click", () => void exportLocalFile("diagnostics"));
   required<HTMLButtonElement>("finish-onboarding").addEventListener("click", () => {
     settings.onboarded = true;
     saveSettings();

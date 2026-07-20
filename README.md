@@ -27,6 +27,7 @@ Development now follows the gated [15-day completion roadmap](ROADMAP.md). Curre
 - While quality remains automatic, sustained performance below 45 FPS lowers one mode after eight samples. Recovery requires 30 healthy samples, changes only one step at a time, and never exceeds the hardware recommendation. Manual quality choices disable adaptation.
 - Stops the Babylon.js render loop when the window is minimized and reduces activity sampling from 5 seconds to 30 seconds.
 - Provides first-run onboarding, visible keyboard focus, native keyboard controls, and privacy/help guidance that can be reopened at any time.
+- Creates user-requested city backups and privacy-bounded diagnostic reports as local JSON files under the application data folder. Export types, paths, JSON structure, and size are validated by the native boundary.
 - Works offline after installation and reads system inventory without modifying applications or the registry.
 
 ## System requirements

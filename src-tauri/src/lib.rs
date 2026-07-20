@@ -1,7 +1,9 @@
+mod exports;
 mod hardware;
 mod inventory;
 mod storage;
 
+use exports::ExportResult;
 use hardware::HardwareProfile;
 use inventory::{ActivityResult, AppRecord, InventoryResult};
 use std::{
@@ -91,6 +93,22 @@ async fn save_persistent_state(
     .map_err(|error| format!("Storage worker failed: {error}"))?
 }
 
+#[tauri::command]
+async fn export_local_file(
+    state: State<'_, StorageState>,
+    kind: String,
+    content: String,
+) -> Result<ExportResult, String> {
+    let app_data = state
+        .database_path
+        .parent()
+        .ok_or_else(|| "Local data folder is unavailable".to_string())?
+        .to_path_buf();
+    tauri::async_runtime::spawn_blocking(move || exports::write(&app_data, &kind, &content))
+        .await
+        .map_err(|error| format!("Export worker failed: {error}"))?
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -108,7 +126,8 @@ pub fn run() {
             refresh_inventory,
             sample_activity,
             load_persistent_state,
-            save_persistent_state
+            save_persistent_state,
+            export_local_file
         ])
         .run(tauri::generate_context!())
         .expect("AI City could not start");
