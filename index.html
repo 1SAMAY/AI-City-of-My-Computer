@@ -31,7 +31,7 @@
           <p class="eyebrow">CITY INDEX</p>
           <label class="search-field" for="search">
             <span aria-hidden="true">⌕</span>
-            <input id="search" type="search" autocomplete="off" placeholder="Search applications" />
+            <input id="search" type="search" autocomplete="off" placeholder="Search applications" aria-keyshortcuts="/" />
           </label>
           <label>
             <span>District</span>
@@ -77,11 +77,12 @@
           </label>
           <button id="camera-mode" class="secondary-action" type="button" aria-pressed="false">WALK CITY</button>
           <button id="tour-mode" class="secondary-action" type="button" aria-pressed="false">START CITY TOUR</button>
+          <button id="open-help" class="text-action" type="button" aria-keyshortcuts="?">HELP &amp; PRIVACY</button>
         </section>
       </aside>
 
       <main class="viewport">
-        <canvas id="city-canvas" aria-label="Interactive 3D city of installed applications"></canvas>
+        <canvas id="city-canvas" tabindex="0" aria-label="Interactive 3D city of installed applications" aria-describedby="navigation-hint"></canvas>
         <div class="viewport-frame" aria-hidden="true"></div>
         <div class="district-key" aria-label="District color key">
           <span class="cyan">Development</span>
@@ -130,5 +131,19 @@
         <span class="secure">NO NETWORK SERVICES</span>
       </footer>
     </div>
+
+    <dialog id="onboarding" aria-labelledby="onboarding-title">
+      <p class="eyebrow">WELCOME TO YOUR LOCAL CITY</p>
+      <h1 id="onboarding-title">AI City of My Computer</h1>
+      <p>AI City reads installed-application metadata and current process activity to build this view. It is offline, read-only, and stores its settings only on this PC.</p>
+      <ul>
+        <li>Use Tab to reach every control and application row.</li>
+        <li>Press <kbd>/</kbd> for search, <kbd>R</kbd> to refresh, and <kbd>?</kbd> to reopen this guide.</li>
+        <li>Use WASD and drag in the city. Press Esc to leave Walk mode or close a selection.</li>
+        <li>Processes without reliable identity evidence always remain Unknown.</li>
+      </ul>
+      <p>No cloud AI, login, telemetry, analytics, or remote database is used.</p>
+      <button id="finish-onboarding" class="primary-action" type="button">ENTER MY CITY</button>
+    </dialog>
   </body>
 </html>

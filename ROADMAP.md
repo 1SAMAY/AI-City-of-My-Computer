@@ -15,7 +15,7 @@ This roadmap continues from the verified vertical slice already shipped. A day i
 | 9 | Premium Gaming and Development landmarks | Original procedural landmarks are distinct, readable, and use no copied artwork | Complete (2026-07-20) |
 | 10 | Hardware probe and automatic initial quality | A local hardware capability result selects a safe initial mode and always allows manual override | Complete (2026-07-20) |
 | 11 | Adaptive performance governor | Sustained frame-time pressure downgrades gradually; stable recovery avoids rapid oscillation | Complete (2026-07-20) |
-| 12 | UI, onboarding, keyboard, and accessibility | Main workflow is keyboard usable, labels are readable, onboarding explains privacy and controls | Pending |
+| 12 | UI, onboarding, keyboard, and accessibility | Main workflow is keyboard usable, labels are readable, onboarding explains privacy and controls | Complete (2026-07-20) |
 | 13 | Diagnostics, backup/export, and offline security audit | Bounded local diagnostics and backup/export work; runtime network and write boundaries are re-audited | Pending |
 | 14 | Performance, soak, clean-machine, installer, and portable QA | Available hardware results are recorded honestly; long-run and clean-machine findings are documented | Pending |
 | 15 | Release candidate | All v0.1 gates pass, docs/artifacts/checksums are current, and the release is tagged on GitHub | Pending |
