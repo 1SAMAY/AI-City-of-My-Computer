@@ -1,6 +1,6 @@
 # Day 15 — Release Candidate
 
-Status: **Local release candidate complete; GitHub publication blocked — 2026-07-20**
+Status: **Complete — 2026-07-20**
 
 ## Completed local gates
 
@@ -18,6 +18,9 @@ Status: **Local release candidate complete; GitHub publication blocked — 2026-
 - Installer: 3,023,381 bytes — SHA-256 `AE6BE83407A5351B1A46EAB0C5B4551B29B7E2B10312EBBB77682BDAEE424753`
 - Portable ZIP: 3,898,356 bytes — SHA-256 `FBC6254315DA45DA5BB80C6A5CB51BCEE7ED12FAF8F172C9C666AE5A96FACA8D`
 
-## Remaining publication gate
+## Publication record
 
-Publish the daily PR sequence and create the `v0.1.0` Git tag. `gh auth status` reports the saved token for `1SAMAY` as invalid; GitHub CLI authentication must be restored before this external step. Day 15 and the overall roadmap remain pending until the tag exists on the merged `main` branch.
+- Days 11–15 were published through pull requests #11–#15 after their applicable gates passed.
+- The final merged `main` commit is published as the annotated `v0.1.0` tag and GitHub release.
+- The installer, portable ZIP, and checksum file are attached to that release.
+- Repository visibility was verified as private. The project source has no redistribution license and must not be made public until a license is selected.
