@@ -21,6 +21,8 @@ Install with the unsigned NSIS installer, or extract the portable ZIP and run `A
 
 Processes without reliable identity evidence stay in the `Unknown` count. AI City never guesses which application they belong to.
 
+If activity monitoring fails, AI City removes stale active highlights and process counts, displays `N/A` for the Unknown count, and keeps the static city available. It retries at the normal monitoring interval and displays a recovery message after a successful sample.
+
 ## Graphics quality
 
 - **Eco** reduces resolution and disables glow for the best chance of usable performance on lower-end hardware.
@@ -51,6 +53,7 @@ When minimized, AI City stops 3D rendering and changes activity monitoring from 
 
 - **The app is absent:** it may be a hidden system/helper component, lack a normal uninstall registration, or be a packaged component without a launch entry.
 - **An active app is not glowing:** the process did not provide an unambiguous executable or install-path match. This conservative behavior prevents false identity claims.
+- **Monitoring unavailable warning:** the last active states were cleared because they are no longer trustworthy. Keep the app open; monitoring retries automatically while the static city remains usable.
 - **Low frame rate:** choose Eco mode and close other GPU-heavy applications.
 - **SmartScreen warning:** version 0.1 is unsigned. Verify the SHA-256 checksum before running it.
 - **Blank window:** repair or install the Microsoft Edge WebView2 Runtime, then restart AI City.

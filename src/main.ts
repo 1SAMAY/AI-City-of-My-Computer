@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { ActivityUpdate, applyActivity } from "./activity";
 import { BuildingLayout, CityRenderer, QualityMode } from "./city";
 import { ensureLayout } from "./layout";
 import "./styles.css";
@@ -27,7 +28,7 @@ interface InventoryResult {
 }
 
 interface ActivityResult {
-  updates: Array<{ id: string; active: boolean; matchedProcessCount: number }>;
+  updates: ActivityUpdate[];
   unknownProcessCount: number;
   sampledAt: number;
 }
@@ -68,6 +69,7 @@ let selectedId: string | null = null;
 let paused = false;
 let sampleInFlight = false;
 let inventoryBusy = false;
+let monitoringFailed = false;
 
 const required = <T extends HTMLElement>(id: string): T => {
   const element = document.getElementById(id);
@@ -314,19 +316,23 @@ async function refreshActivity(): Promise<void> {
   sampleInFlight = true;
   try {
     const result = await invoke<ActivityResult>("sample_activity");
-    const updates = new Map(result.updates.map((update) => [update.id, update]));
-    for (const app of apps) {
-      const update = updates.get(app.id);
-      app.active = update?.active ?? false;
-      app.matchedProcessCount = update?.matchedProcessCount ?? 0;
-    }
-    city.updateActivity(result.updates);
+    const recovered = monitoringFailed;
+    monitoringFailed = false;
+    city.updateActivity(applyActivity(apps, result.updates));
     required("unknown-count").textContent = String(result.unknownProcessCount);
     required("last-sample").textContent = formatTime(result.sampledAt);
     updateSummary();
     renderAppList();
     renderDetails();
+    if (recovered) showNotice("Activity monitoring recovered; live building state is current.");
   } catch (error) {
+    monitoringFailed = true;
+    city.updateActivity(applyActivity(apps, []));
+    required("unknown-count").textContent = "N/A";
+    required("last-sample").textContent = "Unavailable";
+    updateSummary();
+    renderAppList();
+    renderDetails();
     showNotice(`Activity monitoring failed; the static city is still available. ${String(error)}`, "warning");
   } finally {
     sampleInFlight = false;

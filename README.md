@@ -4,7 +4,7 @@ AI City turns installed Windows applications into a private, interactive cyberpu
 
 This repository currently contains the first verified vertical slice, not the entire long-term product vision.
 
-Development now follows the gated [15-day completion roadmap](ROADMAP.md). Current daily evidence is recorded in [reports/DAY-03-DISCOVERY.md](reports/DAY-03-DISCOVERY.md).
+Development now follows the gated [15-day completion roadmap](ROADMAP.md). Current daily evidence is recorded in [reports/DAY-04-MONITORING.md](reports/DAY-04-MONITORING.md).
 
 ## What works now
 
@@ -15,6 +15,8 @@ Development now follows the gated [15-day completion roadmap](ROADMAP.md). Curre
 - Gives each application a stable, version-independent ID and retains its building location locally after uninstall, ready for a later reinstall.
 - Stores settings and the stable building-layout archive in a bundled local SQLite database. Existing WebView localStorage data migrates once; invalid JSON is archived and a corrupt database is quarantined before a clean replacement is created.
 - Marks a building active only when a running executable has a reliable exact-name or install-path match. Everything else remains `Unknown`.
+- Leaves equal process matches Unknown. Exact executable evidence wins over install roots, and the most specific unambiguous root wins over a broader root.
+- On an activity-monitoring failure, clears stale active glows and counts, labels the sample unavailable, keeps the static city usable, retries automatically, and reports recovery after the next successful sample.
 - Renders a procedural neon city with a free-fly camera, selectable buildings, application search, district filters, active-only filtering, privacy modes, and Eco/Balanced/High quality modes.
 - Stops the Babylon.js render loop when the window is minimized and reduces activity sampling from 5 seconds to 30 seconds.
 - Works offline after installation and reads system inventory without modifying applications or the registry.
@@ -51,7 +53,7 @@ cd "C:\path\to\AI-City"
 npm.cmd run check
 ```
 
-This compiles the frontend, verifies archived-layout restoration, runs the Rust unit tests, and treats Clippy warnings as errors.
+This compiles the frontend, verifies archived-layout and monitoring recovery behavior, runs the Rust unit tests, and treats Clippy warnings as errors.
 
 ## Build
 

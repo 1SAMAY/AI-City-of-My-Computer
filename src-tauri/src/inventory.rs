@@ -665,6 +665,22 @@ fn now() -> u64 {
 mod tests {
     use super::*;
 
+    fn process_record(id: &str, roots: &[&str], executables: &[&str]) -> AppRecord {
+        AppRecord {
+            info: AppInfo {
+                id: id.into(),
+                display_name: id.into(),
+                publisher: String::new(),
+                version: String::new(),
+                source_type: "Win32".into(),
+                category: "Other".into(),
+                legacy_ids: Vec::new(),
+            },
+            match_roots: roots.iter().map(PathBuf::from).collect(),
+            match_executables: executables.iter().map(PathBuf::from).collect(),
+        }
+    }
+
     #[test]
     fn stable_identity_does_not_include_version() {
         let identity = win32_identity("Microsoft", "Visual Studio Code");
@@ -788,26 +804,36 @@ mod tests {
 
     #[test]
     fn ambiguous_process_path_is_left_unknown() {
-        let record = |id: &str| AppRecord {
-            info: AppInfo {
-                id: id.into(),
-                display_name: id.into(),
-                publisher: String::new(),
-                version: String::new(),
-                source_type: "Win32".into(),
-                category: "Other".into(),
-                legacy_ids: Vec::new(),
-            },
-            match_roots: vec![PathBuf::from(r"C:\Apps\Shared")],
-            match_executables: Vec::new(),
-        };
         assert_eq!(
             best_match(
                 Path::new(r"C:\Apps\Shared\app.exe"),
-                &[record("a"), record("b")]
+                &[
+                    process_record("a", &[r"C:\Apps\Shared"], &[]),
+                    process_record("b", &[r"C:\Apps\Shared"], &[]),
+                ]
             ),
             None
         );
+    }
+
+    #[test]
+    fn strongest_unambiguous_process_evidence_wins() {
+        let apps = [
+            process_record("suite", &[r"C:\Apps\Suite"], &[]),
+            process_record("editor", &[r"C:\Apps\Suite\Editor"], &[]),
+            process_record("exact", &[], &[r"C:\Apps\Suite\Editor\app.exe"]),
+        ];
+        assert_eq!(
+            best_match(Path::new(r"C:\Apps\Suite\Editor\helper.exe"), &apps),
+            Some(1),
+            "the most specific install root should win"
+        );
+        assert_eq!(
+            best_match(Path::new(r"C:\Apps\Suite\Editor\app.exe"), &apps),
+            Some(2),
+            "an exact executable path should beat install roots"
+        );
+        assert_eq!(best_match(Path::new(r"C:\Unknown\app.exe"), &apps), None);
     }
 
     #[test]
