@@ -12,6 +12,7 @@ import { Scene } from "@babylonjs/core/scene";
 import { districtRoads, type BuildingLayout } from "./layout";
 
 export type QualityMode = "eco" | "balanced" | "high";
+export type CameraMode = "fly" | "walk";
 
 export interface CityApp {
   id: string;
@@ -42,6 +43,7 @@ export class CityRenderer {
   private selectedId: string | null = null;
   private paused = false;
   private reducedMotion = false;
+  private cameraMode: CameraMode = "fly";
   private pulse = 0;
   private lastStatsAt = 0;
   private readonly renderFrame = () => this.render();
@@ -61,6 +63,8 @@ export class CityRenderer {
     this.scene.fogMode = Scene.FOGMODE_EXP2;
     this.scene.fogDensity = 0.0045;
     this.scene.fogColor = Color3.FromHexString("#050b17");
+    this.scene.collisionsEnabled = true;
+    this.scene.gravity = new Vector3(0, -0.2, 0);
 
     this.camera = new FreeCamera("free-fly", new Vector3(0, 48, -78), this.scene);
     this.camera.setTarget(new Vector3(0, 8, 0));
@@ -68,6 +72,7 @@ export class CityRenderer {
     this.camera.angularSensibility = 3400;
     this.camera.minZ = 0.2;
     this.camera.maxZ = 700;
+    this.camera.ellipsoid = new Vector3(0.45, 0.9, 0.45);
     this.camera.keysUp.push(87);
     this.camera.keysDown.push(83);
     this.camera.keysLeft.push(65);
@@ -123,7 +128,7 @@ export class CityRenderer {
     if (id && !this.buildings.has(id)) id = null;
     this.selectedId = id;
     this.updateMaterials();
-    if (id && focus) this.focus(id);
+    if (id && focus && this.cameraMode === "fly") this.focus(id);
     this.onSelect(id);
   }
 
@@ -136,6 +141,21 @@ export class CityRenderer {
 
   setReducedMotion(reduced: boolean): void {
     this.reducedMotion = reduced;
+  }
+
+  setCameraMode(mode: CameraMode): void {
+    this.cameraMode = mode;
+    const walking = mode === "walk";
+    this.camera.applyGravity = walking;
+    this.camera.checkCollisions = walking;
+    this.camera.speed = walking ? 0.75 : 2.2;
+    if (walking) {
+      this.camera.position.set(0, 2.2, -45);
+      this.camera.setTarget(new Vector3(0, 2.2, -20));
+    } else {
+      this.camera.position.set(0, 48, -78);
+      this.camera.setTarget(new Vector3(0, 8, 0));
+    }
   }
 
   setPaused(paused: boolean): void {
@@ -152,6 +172,24 @@ export class CityRenderer {
     material.specularColor = Color3.FromHexString("#071c32");
     ground.material = material;
     ground.isPickable = false;
+    ground.checkCollisions = true;
+
+    for (const [name, x, z, width, depth] of [
+      ["north", 0, 179, 360, 2],
+      ["south", 0, -179, 360, 2],
+      ["east", 179, 0, 2, 360],
+      ["west", -179, 0, 2, 360],
+    ] as const) {
+      const boundary = MeshBuilder.CreateBox(
+        `boundary-${name}`,
+        { width, height: 10, depth },
+        this.scene,
+      );
+      boundary.position.set(x, 5, z);
+      boundary.isVisible = false;
+      boundary.isPickable = false;
+      boundary.checkCollisions = true;
+    }
 
     const roadMaterial = new StandardMaterial("road-material", this.scene);
     roadMaterial.diffuseColor = Color3.FromHexString("#07111e");
@@ -231,6 +269,7 @@ export class CityRenderer {
     mesh.position.set(layout.x, layout.height / 2, layout.z);
     mesh.rotation.y = layout.rotation;
     mesh.metadata = { appId: app.id };
+    mesh.checkCollisions = true;
     return mesh;
   }
 
@@ -268,7 +307,7 @@ export class CityRenderer {
   }
 
   private render(): void {
-    this.camera.position.y = Math.max(2.2, this.camera.position.y);
+    this.camera.position.y = Math.max(this.cameraMode === "walk" ? 1.8 : 2.2, this.camera.position.y);
     if (!this.reducedMotion) {
       this.pulse += this.engine.getDeltaTime() / 1000;
       this.glow.intensity = 0.62 + Math.sin(this.pulse * 1.8) * 0.08;

@@ -12,6 +12,10 @@ Install with the unsigned NSIS installer, or extract the portable ZIP and run `A
 - Click an application in the left list: select and fly to its building
 - `Esc`: close the current selection
 
+Select **Walk City** to enter first-person mode. Use `W`, `A`, `S`, and `D` to walk and drag to look. The ground, application buildings, and city edges are collision boundaries. Select **Exit Walk Mode** or press `Esc` to return immediately to the free-fly camera.
+
+Walk mode does not add camera bobbing or transition animation. It therefore remains available when Reduced motion is enabled.
+
 ## Find applications
 
 - **Search applications** filters the left list by its visible label.

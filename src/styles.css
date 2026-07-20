@@ -350,6 +350,23 @@ input[type="checkbox"]:checked::after {
   opacity: 0.58;
 }
 
+.secondary-action {
+  width: 100%;
+  margin-top: 12px;
+  padding: 8px;
+  border: 1px solid rgba(255, 43, 214, 0.65);
+  color: #ff9cec;
+  background: rgba(255, 43, 214, 0.05);
+  cursor: pointer;
+  font: 10px "Cascadia Mono", Consolas, monospace;
+  letter-spacing: 0.12em;
+}
+
+.secondary-action[aria-pressed="true"] {
+  color: #021018;
+  background: var(--magenta);
+}
+
 .app-index {
   display: flex;
   flex: 1;
