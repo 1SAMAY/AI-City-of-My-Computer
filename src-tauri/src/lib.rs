@@ -1,6 +1,8 @@
+mod hardware;
 mod inventory;
 mod storage;
 
+use hardware::HardwareProfile;
 use inventory::{ActivityResult, AppRecord, InventoryResult};
 use std::{
     path::PathBuf,
@@ -17,6 +19,13 @@ struct AppState {
 struct StorageState {
     database_path: PathBuf,
     access: Arc<Mutex<()>>,
+}
+
+#[tauri::command]
+async fn probe_hardware() -> Result<HardwareProfile, String> {
+    tauri::async_runtime::spawn_blocking(hardware::probe)
+        .await
+        .map_err(|error| format!("Hardware probe failed: {error}"))
 }
 
 #[tauri::command]
@@ -95,6 +104,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            probe_hardware,
             refresh_inventory,
             sample_activity,
             load_persistent_state,

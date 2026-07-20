@@ -42,7 +42,9 @@ If activity monitoring fails, AI City removes stale active highlights and proces
 - **Balanced** is the default and targets a good quality/performance tradeoff.
 - **High** uses native resolution and stronger visual effects.
 
-The current checkpoint uses manual quality modes. Automatic adaptation is planned for a later milestone.
+On a new profile, AI City reads total RAM and processor counts locally and selects a conservative initial mode: Eco below 8 GB RAM or 4 logical processors, otherwise Balanced. It does not automatically select High because the current probe does not claim to know GPU memory or performance.
+
+Selecting Eco, Balanced, or High creates a manual override that is saved and always wins over the startup recommendation. Existing saved quality choices are treated as manual. Continuous frame-time adaptation remains a later milestone.
 
 ## Privacy modes
 
