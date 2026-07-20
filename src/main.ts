@@ -435,7 +435,7 @@ async function persistLayoutDocument(document: LayoutDocumentV2): Promise<void> 
 
 async function switchLayoutEngine(engine: CityLayoutEngine): Promise<void> {
   if (engine === layoutDocument.activeEngine) return;
-  if (engine === "organized" && !layoutDocument.organizedLayout) {
+  if (engine === "organized") {
     await regenerateOrganizedCity();
     return;
   }

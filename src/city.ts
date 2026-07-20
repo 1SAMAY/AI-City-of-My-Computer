@@ -167,7 +167,18 @@ export class CityRenderer {
       const existing = this.buildings.get(app.id);
       if (!existing || existing.metadata?.layoutSignature !== signature) {
         if (existing) this.disposeBuilding(app.id);
-        const mesh = this.createBuilding(app, position, signature);
+        let mesh: Mesh;
+        try {
+          mesh = this.createBuilding(app, position, signature);
+        } catch (error) {
+          console.error(`[AI City] Building ${app.id} used the safe fallback.`, error);
+          for (const name of [`building-${app.id}`, `building-roof-${app.id}`, `building-entrance-${app.id}`]) {
+            this.scene.getMeshByName(name)?.dispose();
+          }
+          this.buildingDetails.get(app.id)?.forEach((detail) => detail.dispose());
+          this.buildingDetails.delete(app.id);
+          mesh = this.createFallbackBuilding(app, position, signature);
+        }
         this.buildings.set(app.id, mesh);
       }
       this.appCategories.set(app.id, app.category);
@@ -476,6 +487,25 @@ export class CityRenderer {
     entrance.material = this.material(app.category, "active");
     details.push(entrance);
     this.buildingDetails.set(app.id, details);
+    this.shadowGenerator?.addShadowCaster(mesh);
+    return mesh;
+  }
+
+  private createFallbackBuilding(app: CityApp, layout: BuildingLayout, signature: string): Mesh {
+    const mesh = MeshBuilder.CreateBox(
+      `building-fallback-${app.id}`,
+      {
+        width: Math.max(2.5, Math.min(layout.width || 4, 7)),
+        height: Math.max(5, Math.min(layout.height || 8, 18)),
+        depth: Math.max(2.5, Math.min(layout.depth || 4, 9)),
+      },
+      this.scene,
+    );
+    mesh.position.set(layout.x || 0, mesh.getBoundingInfo().boundingBox.extendSize.y, layout.z || 0);
+    mesh.rotation.y = Number.isFinite(layout.rotation) ? layout.rotation : 0;
+    mesh.metadata = { appId: app.id, layoutSignature: signature, fallback: true };
+    mesh.material = this.material("Other", "idle");
+    mesh.checkCollisions = true;
     this.shadowGenerator?.addShadowCaster(mesh);
     return mesh;
   }

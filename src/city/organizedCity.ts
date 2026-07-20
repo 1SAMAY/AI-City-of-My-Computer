@@ -529,6 +529,9 @@ export function generateOrganizedCity(
   apps: OrganizedApp[],
   previous?: OrganizedCityPlan,
 ): OrganizedCityPlan {
+  if (new Set(apps.map((app) => app.id)).size !== apps.length) {
+    throw new Error("Duplicate application identity in organized city input");
+  }
   const { roads, blocks, plots } = buildRoadsAndBlocks();
   const intersections = connectRoads(roads);
   const buildings = reconcileBuildings(apps, plots, previous);

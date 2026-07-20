@@ -35,6 +35,13 @@ for (const count of [10, 50, 100, 300, 500, 1000]) {
 }
 
 const sampleApps = apps(100);
+let duplicateRejected = false;
+try {
+  generateOrganizedCity([sampleApps[0], sampleApps[0]]);
+} catch {
+  duplicateRejected = true;
+}
+check(duplicateRejected, "duplicated application identities must fail before placement");
 const first = generateOrganizedCity(sampleApps);
 const second = generateOrganizedCity(sampleApps);
 check(JSON.stringify(first) === JSON.stringify(second), "organized generation must be deterministic");
