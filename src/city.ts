@@ -12,6 +12,9 @@ import { Scene } from "@babylonjs/core/scene";
 import { districtRoads, type BuildingLayout } from "./layout";
 import { LANDMARKS } from "./landmarks";
 import { cinematicPose } from "./navigation";
+import { RENDER_QUALITY_PROFILES } from "./config/renderQualityProfiles";
+import type { OrganizedCityPlan } from "./city/organizedCity";
+import { OrganizedEnvironment } from "./city/organizedRenderer";
 
 export type QualityMode = "eco" | "balanced" | "high";
 export type CameraMode = "fly" | "walk";
@@ -42,6 +45,9 @@ export class CityRenderer {
   private readonly appCategories = new Map<string, string>();
   private readonly activeIds = new Set<string>();
   private readonly materials = new Map<string, StandardMaterial>();
+  private readonly buildingDetails = new Map<string, Mesh[]>();
+  private readonly organizedEnvironment: OrganizedEnvironment | null;
+  private organizedPlan: OrganizedCityPlan | null;
   private selectedId: string | null = null;
   private paused = false;
   private reducedMotion = false;
@@ -50,6 +56,8 @@ export class CityRenderer {
   private tourStartedAt = 0;
   private pulse = 0;
   private lastStatsAt = 0;
+  private glowBaseIntensity = 0.65;
+  private quality: QualityMode = "balanced";
   private readonly renderFrame = () => this.render();
 
   constructor(
@@ -57,7 +65,9 @@ export class CityRenderer {
     private readonly onSelect: (id: string | null) => void,
     private readonly onStats: (fps: number) => void,
     private readonly onTourChange: (active: boolean) => void,
+    organizedPlan: OrganizedCityPlan | null = null,
   ) {
+    this.organizedPlan = organizedPlan;
     this.engine = new Engine(canvas, true, {
       preserveDrawingBuffer: false,
       stencil: true,
@@ -76,7 +86,8 @@ export class CityRenderer {
     this.camera.speed = 2.2;
     this.camera.angularSensibility = 3400;
     this.camera.minZ = 0.2;
-    this.camera.maxZ = 700;
+    this.camera.maxZ = organizedPlan ? 1800 : 700;
+    this.camera.fov = organizedPlan ? 0.95 : this.camera.fov;
     this.camera.ellipsoid = new Vector3(0.45, 0.9, 0.45);
     this.camera.keysUp.push(87);
     this.camera.keysDown.push(83);
@@ -91,9 +102,12 @@ export class CityRenderer {
 
     this.glow = new GlowLayer("city-glow", this.scene, { blurKernelSize: 24 });
     this.glow.intensity = 0.65;
-    this.createGround();
-    this.createCore();
-    this.createLandmarks();
+    this.createGround(organizedPlan);
+    this.organizedEnvironment = organizedPlan
+      ? new OrganizedEnvironment(this.scene, organizedPlan)
+      : null;
+    this.createCore(organizedPlan);
+    this.createLandmarks(organizedPlan);
 
     this.scene.onPointerObservable.add((event) => {
       if (event.type !== PointerEventTypes.POINTERPICK) return;
@@ -110,20 +124,37 @@ export class CityRenderer {
   }
 
   setApps(apps: CityApp[], layout: Record<string, BuildingLayout>): void {
-    for (const mesh of this.buildings.values()) mesh.dispose();
-    this.buildings.clear();
-    this.appCategories.clear();
+    const incoming = new Set(apps.map((app) => app.id));
+    for (const [id] of this.buildings) {
+      if (incoming.has(id)) continue;
+      this.disposeBuilding(id);
+      this.appCategories.delete(id);
+      this.activeIds.delete(id);
+      if (this.selectedId === id) this.select(null);
+    }
     this.activeIds.clear();
 
     for (const app of apps) {
       const position = layout[app.id];
       if (!position) continue;
-      const mesh = this.createBuilding(app, position);
-      this.buildings.set(app.id, mesh);
+      const signature = JSON.stringify(position);
+      const existing = this.buildings.get(app.id);
+      if (!existing || existing.metadata?.layoutSignature !== signature) {
+        if (existing) this.disposeBuilding(app.id);
+        const mesh = this.createBuilding(app, position, signature);
+        this.buildings.set(app.id, mesh);
+      }
       this.appCategories.set(app.id, app.category);
       if (app.active) this.activeIds.add(app.id);
     }
+    this.updateBuildingDetail();
     this.updateMaterials();
+  }
+
+  setOrganizedPlan(plan: OrganizedCityPlan): void {
+    if (!this.organizedEnvironment) throw new Error("The organized renderer is not active.");
+    this.organizedEnvironment.updatePlan(plan, this.camera.position);
+    this.organizedPlan = plan;
   }
 
   updateActivity(updates: Array<{ id: string; active: boolean }>): void {
@@ -144,10 +175,16 @@ export class CityRenderer {
   }
 
   setQuality(mode: QualityMode): void {
-    const scaling = mode === "eco" ? 1.65 : mode === "balanced" ? 1.2 : 1;
-    this.engine.setHardwareScalingLevel(scaling);
-    this.glow.isEnabled = mode !== "eco";
-    this.glow.blurKernelSize = mode === "high" ? 32 : 20;
+    const profile = RENDER_QUALITY_PROFILES[mode];
+    this.quality = mode;
+    this.engine.setHardwareScalingLevel(profile.hardwareScaling);
+    this.glow.isEnabled = profile.glowEnabled;
+    this.glow.blurKernelSize = profile.glowKernel;
+    this.glowBaseIntensity = profile.glowIntensity;
+    this.glow.intensity = profile.glowIntensity;
+    this.scene.fogDensity = profile.fogDensity;
+    this.organizedEnvironment?.setQuality(mode, this.camera.position);
+    this.updateBuildingDetail();
   }
 
   setReducedMotion(reduced: boolean): void {
@@ -163,11 +200,16 @@ export class CityRenderer {
     this.camera.checkCollisions = walking;
     this.camera.speed = walking ? 0.75 : 2.2;
     if (walking) {
-      this.camera.position.set(0, 2.2, -45);
-      this.camera.setTarget(new Vector3(0, 2.2, -20));
+      this.camera.position.set(0, 2.2, this.organizedPlan ? -80 : -45);
+      this.camera.setTarget(new Vector3(0, 2.2, this.organizedPlan ? -45 : -20));
     } else {
-      this.camera.position.set(0, 48, -78);
-      this.camera.setTarget(new Vector3(0, 8, 0));
+      if (this.organizedPlan) {
+        this.camera.position.set(0, 290, -420);
+        this.camera.setTarget(new Vector3(0, 8, -90));
+      } else {
+        this.camera.position.set(0, 48, -78);
+        this.camera.setTarget(new Vector3(0, 8, 0));
+      }
     }
   }
 
@@ -193,8 +235,10 @@ export class CityRenderer {
     else this.engine.runRenderLoop(this.renderFrame);
   }
 
-  private createGround(): void {
-    const ground = MeshBuilder.CreateGround("ground", { width: 360, height: 360 }, this.scene);
+  private createGround(plan: OrganizedCityPlan | null): void {
+    const width = plan ? plan.bounds.halfWidth * 2 + 40 : 360;
+    const depth = plan ? plan.bounds.halfDepth * 2 + 40 : 360;
+    const ground = MeshBuilder.CreateGround("ground", { width, height: depth }, this.scene);
     const material = new StandardMaterial("ground-material", this.scene);
     material.diffuseColor = Color3.FromHexString("#060b14");
     material.specularColor = Color3.FromHexString("#071c32");
@@ -202,15 +246,17 @@ export class CityRenderer {
     ground.isPickable = false;
     ground.checkCollisions = true;
 
-    for (const [name, x, z, width, depth] of [
-      ["north", 0, 179, 360, 2],
-      ["south", 0, -179, 360, 2],
-      ["east", 179, 0, 2, 360],
-      ["west", -179, 0, 2, 360],
+    const halfWidth = width / 2 - 1;
+    const halfDepth = depth / 2 - 1;
+    for (const [name, x, z, boundaryWidth, boundaryDepth] of [
+      ["north", 0, halfDepth, width, 2],
+      ["south", 0, -halfDepth, width, 2],
+      ["east", halfWidth, 0, 2, depth],
+      ["west", -halfWidth, 0, 2, depth],
     ] as const) {
       const boundary = MeshBuilder.CreateBox(
         `boundary-${name}`,
-        { width, height: 10, depth },
+        { width: boundaryWidth, height: 10, depth: boundaryDepth },
         this.scene,
       );
       boundary.position.set(x, 5, z);
@@ -218,6 +264,8 @@ export class CityRenderer {
       boundary.isPickable = false;
       boundary.checkCollisions = true;
     }
+
+    if (plan) return;
 
     const roadMaterial = new StandardMaterial("road-material", this.scene);
     roadMaterial.diffuseColor = Color3.FromHexString("#07111e");
@@ -250,13 +298,13 @@ export class CityRenderer {
     }
   }
 
-  private createCore(): void {
+  private createCore(plan: OrganizedCityPlan | null): void {
     const core = MeshBuilder.CreateCylinder(
       "system-core",
       { height: 25, diameterTop: 5, diameterBottom: 11, tessellation: 8 },
       this.scene,
     );
-    core.position.y = 12.5;
+    core.position.set(plan ? 18 : 0, 12.5, plan ? 23 : 0);
     core.isPickable = false;
     const material = new StandardMaterial("core-material", this.scene);
     material.diffuseColor = Color3.FromHexString("#071728");
@@ -265,8 +313,12 @@ export class CityRenderer {
     core.material = material;
   }
 
-  private createLandmarks(): void {
+  private createLandmarks(plan: OrganizedCityPlan | null): void {
     const arena = LANDMARKS.find((item) => item.kind === "arena")!;
+    const arenaPlot = plan?.plots.find((plot) =>
+      plot.districtId === "Gaming" && plot.allowedBuildingTypes.includes("landmark"));
+    const arenaX = arenaPlot?.position.x ?? arena.x;
+    const arenaZ = arenaPlot?.position.z ?? arena.z;
     const arenaMaterial = new StandardMaterial("neon-arena-material", this.scene);
     arenaMaterial.diffuseColor = Color3.FromHexString("#23051f");
     arenaMaterial.emissiveColor = Color3.FromHexString("#d916b5");
@@ -276,7 +328,7 @@ export class CityRenderer {
       { height: 1, diameter: 19, tessellation: 12 },
       this.scene,
     );
-    arenaBase.position.set(arena.x, 0.5, arena.z);
+    arenaBase.position.set(arenaX, 0.5, arenaZ);
     arenaBase.material = arenaMaterial;
     arenaBase.checkCollisions = true;
     for (const [index, [x, z]] of [[-6, -6], [6, -6], [-6, 6], [6, 6]].entries()) {
@@ -285,7 +337,7 @@ export class CityRenderer {
         { height: 13, diameterTop: 0.7, diameterBottom: 1.6, tessellation: 6 },
         this.scene,
       );
-      pylon.position.set(arena.x + x, 7, arena.z + z);
+      pylon.position.set(arenaX + x, 7, arenaZ + z);
       pylon.material = arenaMaterial;
       pylon.checkCollisions = true;
     }
@@ -294,10 +346,14 @@ export class CityRenderer {
       { diameter: 17, thickness: 0.65, tessellation: 24 },
       this.scene,
     );
-    halo.position.set(arena.x, 14, arena.z);
+    halo.position.set(arenaX, 14, arenaZ);
     halo.material = arenaMaterial;
 
     const spire = LANDMARKS.find((item) => item.kind === "spire")!;
+    const spirePlot = plan?.plots.find((plot) =>
+      plot.districtId === "Development" && plot.allowedBuildingTypes.includes("landmark"));
+    const spireX = spirePlot?.position.x ?? spire.x;
+    const spireZ = spirePlot?.position.z ?? spire.z;
     const spireMaterial = new StandardMaterial("code-spire-material", this.scene);
     spireMaterial.diffuseColor = Color3.FromHexString("#041d29");
     spireMaterial.emissiveColor = Color3.FromHexString("#08a8c9");
@@ -307,7 +363,7 @@ export class CityRenderer {
       { width: 16, height: 1, depth: 16 },
       this.scene,
     );
-    spireBase.position.set(spire.x, 0.5, spire.z);
+    spireBase.position.set(spireX, 0.5, spireZ);
     spireBase.material = spireMaterial;
     spireBase.checkCollisions = true;
     for (let level = 0; level < 5; level += 1) {
@@ -316,7 +372,7 @@ export class CityRenderer {
         { width: 10 - level, height: 3, depth: 10 - level },
         this.scene,
       );
-      block.position.set(spire.x + (level % 2 ? 0.8 : -0.8), 2.5 + level * 3, spire.z);
+      block.position.set(spireX + (level % 2 ? 0.8 : -0.8), 2.5 + level * 3, spireZ);
       block.rotation.y = level * 0.22;
       block.material = spireMaterial;
       block.checkCollisions = true;
@@ -326,11 +382,11 @@ export class CityRenderer {
       { height: 8, diameterTop: 0.2, diameterBottom: 1.2, tessellation: 6 },
       this.scene,
     );
-    antenna.position.set(spire.x, 19, spire.z);
+    antenna.position.set(spireX, 19, spireZ);
     antenna.material = spireMaterial;
   }
 
-  private createBuilding(app: CityApp, layout: BuildingLayout): Mesh {
+  private createBuilding(app: CityApp, layout: BuildingLayout, signature: string): Mesh {
     const common = { height: layout.height };
     const mesh =
       layout.style === 1
@@ -361,9 +417,54 @@ export class CityRenderer {
           );
     mesh.position.set(layout.x, layout.height / 2, layout.z);
     mesh.rotation.y = layout.rotation;
-    mesh.metadata = { appId: app.id };
+    mesh.metadata = { appId: app.id, layoutSignature: signature };
     mesh.checkCollisions = true;
+    const details: Mesh[] = [];
+    const roof = MeshBuilder.CreateBox(
+      `building-roof-${app.id}`,
+      { width: layout.width * 0.72, height: 0.35, depth: layout.depth * 0.72 },
+      this.scene,
+    );
+    roof.position.set(layout.x, layout.height + 0.18, layout.z);
+    roof.rotation.y = layout.rotation;
+    roof.metadata = { appId: app.id };
+    roof.material = this.material(app.category, "idle");
+    details.push(roof);
+
+    const entrance = MeshBuilder.CreateBox(
+      `building-entrance-${app.id}`,
+      { width: Math.min(1.5, layout.width * 0.5), height: 1.8, depth: 0.22 },
+      this.scene,
+    );
+    const facingX = Math.sin(layout.rotation);
+    const facingZ = Math.cos(layout.rotation);
+    entrance.position.set(
+      layout.x + facingX * (layout.depth / 2 + 0.12),
+      0.9,
+      layout.z + facingZ * (layout.depth / 2 + 0.12),
+    );
+    entrance.rotation.y = layout.rotation;
+    entrance.metadata = { appId: app.id };
+    entrance.material = this.material(app.category, "active");
+    details.push(entrance);
+    this.buildingDetails.set(app.id, details);
     return mesh;
+  }
+
+  private updateBuildingDetail(): void {
+    const showRoof = this.quality !== "eco";
+    const showEntrance = this.quality === "high";
+    for (const details of this.buildingDetails.values()) {
+      details[0]?.setEnabled(showRoof);
+      details[1]?.setEnabled(showEntrance);
+    }
+  }
+
+  private disposeBuilding(id: string): void {
+    this.buildings.get(id)?.dispose();
+    this.buildings.delete(id);
+    this.buildingDetails.get(id)?.forEach((mesh) => mesh.dispose());
+    this.buildingDetails.delete(id);
   }
 
   private material(category: string, state: "idle" | "active" | "selected"): StandardMaterial {
@@ -385,6 +486,12 @@ export class CityRenderer {
     for (const [id, mesh] of this.buildings) {
       const state = id === this.selectedId ? "selected" : this.activeIds.has(id) ? "active" : "idle";
       mesh.material = this.material(this.appCategories.get(id) ?? "Other", state);
+      const details = this.buildingDetails.get(id);
+      if (details) {
+        const category = this.appCategories.get(id) ?? "Other";
+        details[0].material = this.material(category, "idle");
+        details[1].material = this.material(category, this.activeIds.has(id) ? "active" : "idle");
+      }
       mesh.scaling.x = state === "selected" ? 1.18 : 1;
       mesh.scaling.z = state === "selected" ? 1.18 : 1;
     }
@@ -401,15 +508,23 @@ export class CityRenderer {
 
   private render(): void {
     if (this.tourActive) {
-      const pose = cinematicPose(performance.now() - this.tourStartedAt);
+      const pose = this.organizedPlan
+        ? cinematicPose(performance.now() - this.tourStartedAt, {
+            radiusX: this.organizedPlan.bounds.halfWidth * 0.86,
+            radiusZ: this.organizedPlan.bounds.halfDepth * 1.45,
+            height: 155,
+            targetY: 10,
+          })
+        : cinematicPose(performance.now() - this.tourStartedAt);
       this.camera.position.set(pose.x, pose.y, pose.z);
       this.camera.setTarget(new Vector3(0, pose.targetY, 0));
     }
     this.camera.position.y = Math.max(this.cameraMode === "walk" ? 1.8 : 2.2, this.camera.position.y);
-    if (!this.reducedMotion) {
+    if (!this.reducedMotion && this.glow.isEnabled) {
       this.pulse += this.engine.getDeltaTime() / 1000;
-      this.glow.intensity = 0.62 + Math.sin(this.pulse * 1.8) * 0.08;
+      this.glow.intensity = this.glowBaseIntensity + Math.sin(this.pulse * 1.8) * 0.06;
     }
+    this.organizedEnvironment?.update(this.camera.position);
     this.scene.render();
     const now = performance.now();
     if (now - this.lastStatsAt > 1000) {

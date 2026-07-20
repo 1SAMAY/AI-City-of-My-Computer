@@ -1,4 +1,4 @@
-import type { BuildingLayout } from "../layout.js";
+import { buildingForm, type BuildingLayout } from "../layout.js";
 import {
   validateOrganizedCity,
   type OrganizedCityPlan,
@@ -41,8 +41,9 @@ function parseLegacyLayout(value: unknown): Record<string, BuildingLayout> {
       || !finite(item.style)
       || typeof item.district !== "string"
     ) continue;
-    const width = finite(item.width) && item.width > 0 ? item.width : 4;
-    const depth = finite(item.depth) && item.depth > 0 ? item.depth : 4;
+    const fallback = buildingForm(id);
+    const width = finite(item.width) && item.width > 0 ? item.width : fallback.width;
+    const depth = finite(item.depth) && item.depth > 0 ? item.depth : fallback.depth;
     if (item.height <= 0 || Math.abs(item.x) > 10_000 || Math.abs(item.z) > 10_000) continue;
     layout[id] = {
       x: item.x,
