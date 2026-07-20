@@ -1,91 +1,105 @@
-# AI City of My Computer — User Guide
+# AI City of My Computer - User Guide
 
 ## Start
 
-Install with the unsigned NSIS installer, or extract the portable ZIP and run `AI City of My Computer.exe`. The first launch scans installed applications and creates the city locally. No login or internet connection is required.
+Install the unsigned NSIS package or extract the portable ZIP and run `AI City of My Computer.exe`. The app scans installed applications and creates the city locally. No login or internet connection is required.
 
-The first launch also opens a short privacy and controls guide. Choose **Help & Privacy** or press `?` to reopen it later. All controls and application rows are reachable with `Tab`; the cyan outline shows keyboard focus. Press `/` to focus application search and `R` to refresh the city when focus is not inside a text or selection control.
+The first launch opens a privacy and controls guide. Choose **Help & Privacy** or press `?` to reopen it. All controls and application rows are reachable with `Tab`; the cyan outline shows keyboard focus. Press `/` to focus search and `R` to refresh when focus is not inside an input/select control.
+
+Fresh profiles use the organized grid. Existing v0.1.0 profiles stay on their original layout until an organized regeneration is explicitly confirmed.
 
 ## Move through the city
 
-- `W`, `A`, `S`, `D`: fly forward, left, backward, and right
-- Drag with the pointer: look around
-- Click a building: select it and open its application details
-- Click an application in the left list: select and fly to its building
-- `Esc`: close the current selection
+- `W`, `A`, `S`, `D`: fly forward, left, backward, and right.
+- Drag in the city: look around.
+- Click a building or application row: select it and open details.
+- `Esc`: close selection or leave Walk mode.
 
-Select **Walk City** to enter first-person mode. Use `W`, `A`, `S`, and `D` to walk and drag to look. The ground, application buildings, and city edges are collision boundaries. Select **Exit Walk Mode** or press `Esc` to return immediately to the free-fly camera.
+Choose **Walk City** for first-person movement with gravity and collisions against the ground, application buildings, and city edges. Choose **Exit Walk Mode** or press `Esc` to return to free-fly.
 
-Walk mode does not add camera bobbing or transition animation. It therefore remains available when Reduced motion is enabled.
+Choose **Start City Tour** for a deterministic local cinematic orbit. Any keyboard, pointer, wheel, selection, or camera-mode input stops the tour. Reduced motion disables the tour.
 
-Select **Start City Tour** for a local cinematic orbit around the city. Select **Stop City Tour**, press any key, click or drag in the city, use the pointer wheel, select a building, or enter another camera mode to take control immediately. The tour button is disabled when Reduced motion is enabled, and enabling Reduced motion stops an active tour.
+## Find and inspect applications
 
-## Premium landmarks
-
-- **Neon Arena / Gaming:** a magenta twelve-sided platform, four tapered pylons, and an elevated halo.
-- **Code Spire / Development:** a cyan foundation, five alternating stacked blocks, and a tapered antenna.
-
-Both landmarks are generated locally from basic 3D shapes. They do not contain downloaded or copied game artwork.
-
-## Find applications
-
-- **Search applications** filters the left list by its visible label.
-- **District** filters applications by rule-based category.
-- **Active now** shows only reliably matched running applications.
+- **Search applications** filters the left list by the currently permitted label.
+- **District** filters by the existing local rule-based category.
+- **Active buildings only** shows applications with reliable process matches.
 - **Refresh City** performs a new installed-application scan.
 
-Processes without reliable identity evidence stay in the `Unknown` count. AI City never guesses which application they belong to.
+AI City marks a building active only after reliable exact executable or unambiguous install-path evidence. Unmatched or ambiguous processes remain **Unknown**. The app never guesses identity.
 
-If activity monitoring fails, AI City removes stale active highlights and process counts, displays `N/A` for the Unknown count, and keeps the static city available. It retries at the normal monitoring interval and displays a recovery message after a successful sample.
+If process monitoring fails, stale active highlights/counts are cleared, the static city remains usable, and monitoring retries automatically.
+
+## Organized city
+
+The **City layout** selector provides:
+
+- **Organized grid:** planned districts, connected roads, blocks, plot-aligned application buildings, sidewalks, crossings, traffic signals, and streetlights.
+- **Legacy v0.1.0:** the complete previous renderer and saved placement behavior.
+
+Switching an existing legacy city to **Organized grid**, or pressing **Regenerate Organized City**, displays a confirmation because buildings will be repositioned. On confirmation, AI City:
+
+1. exports a local backup;
+2. generates the plan in memory;
+3. validates roads, plots, buildings, bounds, entrances, and streetlights;
+4. saves only after validation succeeds; and
+5. retains the legacy layout for rollback.
+
+If backup, generation, validation, or saving fails, the current city remains active. Selecting **Legacy v0.1.0** later changes only the active renderer; it does not erase the organized plan.
+
+Every organized building is assigned to a road-side plot. Its entrance faces that road, and its permanent dimensions stay within the plot and district limits. Application updates preserve the saved structure and location. Uninstall archives the identity/plot locally; a reliable reinstall restores it when possible.
+
+## Building size and activity
+
+When Windows reports reliable installed size for a Win32 application, AI City uses a bounded logarithmic scale to control footprint and height. Missing/packaged sizes use a neutral 256 MB design input; installation directories are not scanned.
+
+Installed size affects only a new permanent structure. Running state changes temporary lighting. AI City does not collect or invent CPU/memory values for permanent size, and a process update never moves a building or rebuilds the road network.
+
+The Gaming district contains the original procedural Neon Arena and Development contains the procedural Code Spire. All city geometry and materials are created locally from Babylon primitives; no copied game artwork or remote asset is used.
 
 ## Graphics quality
 
-- **Eco** reduces resolution and disables glow for the best chance of usable performance on lower-end hardware.
-- **Balanced** is the default and targets a good quality/performance tradeoff.
-- **High** uses native resolution and stronger visual effects.
+- **Eco:** 1.65 hardware scale, glow off, low building detail, emissive streetlights only, no shadows, 90-unit lamp range.
+- **Balanced:** 1.2 hardware scale, moderate glow/detail, at most four nearby real streetlights, no building shadows, 150-unit lamp range.
+- **High:** native scale, richer glow/detail, at most eight nearby real streetlights, 1024-pixel bounded shadows, 240-unit lamp range.
 
-On a new profile, AI City reads total RAM and processor counts locally and selects a conservative initial mode: Eco below 8 GB RAM or 4 logical processors, otherwise Balanced. It does not automatically select High because the current probe does not claim to know GPU memory or performance.
+There is no Ultra mode in v0.1.1.
 
-While the initial quality remains automatic, AI City lowers quality by one step after eight consecutive samples below 45 FPS. It restores one step only after 30 consecutive samples at 55 FPS or higher and never rises above the hardware recommendation. A 15-sample cooldown after each change prevents rapid oscillation.
+On a new profile, local RAM/processor counts select Eco below 8 GB RAM or four logical processors and Balanced otherwise. High is never selected automatically without reliable GPU evidence. A saved or manually chosen mode wins.
 
-Selecting Eco, Balanced, or High creates a manual override that is saved and disables automatic adaptation. Existing saved quality choices are treated as manual.
+While quality remains automatic, the rule-based governor uses moving-average FPS. It lowers one level after eight sustained samples below 45 FPS, restores one level after 30 samples at 55 FPS or higher, waits 15 samples after a change, and never exceeds the local hardware recommendation. Every automatic transition is logged. Selecting a quality mode makes it manual and disables adaptation.
 
-## Privacy modes
+## Privacy labels
 
-- **Show app names** displays full names.
-- **Names on selection** uses generic labels until a building is selected.
-- **Generic labels** hides names and publisher/version details.
+- **Full names:** shows application names and available metadata.
+- **Names on selection:** generic labels until selected.
+- **Generic labels:** hides names and publisher/version details.
 
-Privacy and quality choices are saved in a local SQLite database. The application has no telemetry, analytics, cloud APIs, or remote database.
+Privacy and quality settings are stored only on this PC. AI City has no telemetry, analytics, cloud API, login, or remote database.
 
-## Building identity
+## Backups and diagnostics
 
-The building ID is based on stable evidence rather than the installed version. Updating an application should keep its existing design and position. If an application is uninstalled, its building leaves the active city while its former location remains archived locally. A reinstall can reclaim that location when the same stable identity is detected.
+**Backup City** writes settings plus complete active/archived layout data as local JSON. **Export Diagnostics** writes a bounded JSON report with counts, hardware summary, quality, FPS/frame metrics, draw calls, active mesh/light and triangle counts, memory when WebView2 exposes it, city-object count, and warnings.
 
-Each new stable identity deterministically selects its tower height, footprint, orientation, and procedural form. The four form families include rectangular, narrow slab, hexagonal, and tapered octagonal towers. Older saved cities receive deterministic footprint values without moving buildings or changing their saved height, orientation, or form.
+Exports are written only after you request them below `%APPDATA%\com.samay.aicity\exports`. Diagnostics exclude application names, publishers, versions, process names, and paths.
 
-New buildings are placed within the district selected by the local category rules. Neon road routes connect each district to the system core. Once a building has a saved district and location, a refresh or later rule change does not silently move it.
-
-Some packaged applications also register a Win32 uninstall entry. AI City combines those records only when Windows provides the same exact package-family identity on both records. Matching names or publishers are not enough. When a reliable package identity replaces an older internal Win32 identity, the older identity remains an alias so its archived building design and location can be restored.
+Version 0.1.1 does not include an in-app restore/import control. Keep backup JSON separately and do not edit `ai-city.db` while AI City is running.
 
 ## Minimized behavior
 
-When minimized, AI City stops 3D rendering and changes activity monitoring from every 5 seconds to every 30 seconds. Rendering and normal monitoring resume when the window is restored.
+When minimized or document-hidden, the Babylon render loop stops and process monitoring changes from every 5 seconds to every 30 seconds. Rendering and normal monitoring resume after restore.
 
 ## Troubleshooting
 
-- **The app is absent:** it may be a hidden system/helper component, lack a normal uninstall registration, or be a packaged component without a launch entry.
-- **An active app is not glowing:** the process did not provide an unambiguous executable or install-path match. This conservative behavior prevents false identity claims.
-- **Monitoring unavailable warning:** the last active states were cleared because they are no longer trustworthy. Keep the app open; monitoring retries automatically while the static city remains usable.
-- **Low frame rate:** choose Eco mode and close other GPU-heavy applications.
-- **SmartScreen warning:** version 0.1 is unsigned. Verify the SHA-256 checksum before running it.
-- **Blank window:** repair or install the Microsoft Edge WebView2 Runtime, then restart AI City.
-- **Persistence recovery warning:** AI City found invalid local data and restored a safe state. Invalid JSON remains in the database's recovery table. A physically corrupt database is preserved beside the replacement as `ai-city.corrupt-<timestamp>.db`.
+- **Application absent:** it may be a hidden system/helper component, lack a normal uninstall registration, or be a packaged component without a launch entry.
+- **Application not glowing:** the current process did not provide a reliable unambiguous match.
+- **Organized layout rejected:** AI City found invalid plan data and used the retained legacy renderer. Review the local notice/diagnostics and regenerate only after making a backup.
+- **No free plot:** switch to legacy and retain the saved data; the organized generator reports the capacity problem rather than overwriting a plot.
+- **Low frame rate:** select Eco and close other GPU-heavy applications.
+- **SmartScreen warning:** v0.1.1 is unsigned. Verify `SHA256SUMS.txt` before running it.
+- **Blank window:** repair or install Microsoft Edge WebView2 Runtime, then restart.
+- **Persistence recovery warning:** invalid JSON is archived locally; a physically corrupt database is preserved as `ai-city.corrupt-<timestamp>.db` before replacement.
 
 ## Local data
 
-AI City stores settings and archived building positions in `%APPDATA%\com.samay.aicity\ai-city.db`. The first launch after upgrading from the initial checkpoint migrates existing browser-local data once. No database service, account, or internet connection is required.
-
-Choose **Backup City** to save a JSON copy of settings and the complete active/archived building layout. Choose **Export Diagnostics** to save a bounded report containing counts, hardware summary, graphics state, and warnings—but no application names, publishers, versions, process names, or paths. Both files are written only after you request them, under `%APPDATA%\com.samay.aicity\exports`, and the saved path is shown in the city notice.
-
-Version 0.1 does not include an in-app restore/import control. Keep backup JSON files as a separate safety copy for inspection or a future compatible restore tool; do not replace or edit `ai-city.db` while AI City is running.
+AI City stores settings and archived layouts in `%APPDATA%\com.samay.aicity\ai-city.db`. SQLite is bundled, so no database service or runtime download is required. The application reads Windows inventory/active-process metadata but cannot launch, modify, uninstall, or update applications.

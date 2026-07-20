@@ -1,6 +1,6 @@
 # Third-Party Software Notices
 
-AI City of My Computer includes open-source software. Project source remains privately licensed, but the following third-party licenses continue to apply to their components.
+AI City of My Computer v0.1.1 includes open-source software. Project source remains privately licensed, but the following third-party licenses continue to apply to their components.
 
 ## Runtime dependencies
 
@@ -18,4 +18,4 @@ AI City of My Computer includes open-source software. Project source remains pri
 
 SQLite, bundled through rusqlite, is in the public domain. Complete resolved dependency metadata is recorded in `package-lock.json` and `src-tauri/Cargo.lock`; dependency source distributions contain their respective license texts.
 
-Build-only tools include Vite 6.4.3 (MIT) and TypeScript 5.6.3 (Apache-2.0). No third-party artwork, models, textures, game assets, or remote media are bundled.
+Build-only tools include Tauri CLI 2.11.4 (Apache-2.0 OR MIT), Vite 6.4.3 (MIT), and TypeScript 5.6.3 (Apache-2.0). No third-party artwork, models, textures, game assets, or remote media are bundled.

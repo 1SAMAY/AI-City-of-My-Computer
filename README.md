@@ -1,116 +1,108 @@
 # AI City of My Computer
 
-AI City turns installed Windows applications into a private, interactive cyberpunk city. Version 0.1 uses transparent rule-based classification and activity matching—no machine learning, cloud APIs, login, telemetry, analytics, or remote database.
+AI City turns installed Windows applications into a private, interactive cyberpunk city. Version 0.1.1 adds a deterministic organized-city layout while retaining the complete v0.1.0 renderer as a fallback.
 
-This repository contains the complete version 0.1 scope. The broader product vision remains incremental; later versions may add richer districts, cameras, landmarks, and performance controls without weakening the offline or identity-safety rules.
-
-Development follows the gated [15-day completion roadmap](ROADMAP.md). Build instructions are in [BUILD.md](BUILD.md), and honest verification results are in [TEST-REPORT.md](TEST-REPORT.md).
-
-## What works now
-
-- Discovers traditional Win32 applications from Windows uninstall registry entries.
-- Discovers launchable Microsoft Store/packaged applications through the native Windows Package Manager API.
-- Reconciles a Win32 registration with a Store package only when the registry explicitly reports the same `PackageFamilyName`. Similar names or publishers alone never trigger a merge.
-- Hides known runtimes, redistributables, updates, drivers, frameworks, helpers, and system components by default.
-- Gives each application a stable, version-independent ID and retains its building location locally after uninstall, ready for a later reinstall.
-- Derives height, footprint, rotation, and one of four procedural tower forms deterministically from that stable ID. Saved forms remain unchanged across refresh, update, uninstall, and reliable reinstall restoration.
-- Places new buildings in deterministic category districts and renders a deterministic neon road route from every district to the system core. Existing saved district placement never moves merely because a later classification changes.
-- Stores settings and the stable building-layout archive in a bundled local SQLite database. Existing WebView localStorage data migrates once; invalid JSON is archived and a corrupt database is quarantined before a clean replacement is created.
-- Marks a building active only when a running executable has a reliable exact-name or install-path match. Everything else remains `Unknown`.
-- Leaves equal process matches Unknown. Exact executable evidence wins over install roots, and the most specific unambiguous root wins over a broader root.
-- On an activity-monitoring failure, clears stale active glows and counts, labels the sample unavailable, keeps the static city usable, retries automatically, and reports recovery after the next successful sample.
-- Renders a procedural neon city with a free-fly camera, selectable buildings, application search, district filters, active-only filtering, privacy modes, and Eco/Balanced/High quality modes.
-- Provides a keyboard-accessible first-person walk mode with WASD/pointer controls, gravity, collisions against the ground and application buildings, invisible city-edge boundaries, and an explicit button or `Esc` exit.
-- Provides a deterministic 30-second local cinematic orbit that can be stopped explicitly and cancels immediately on keyboard, pointer, wheel, selection, or camera-mode input. The tour is disabled while Reduced motion is enabled.
-- Adds two original premium procedural landmarks: the magenta Neon Arena for Gaming and the cyan stacked Code Spire for Development. They use only Babylon primitives and locally defined materials—no copied artwork or external asset.
-- Probes total RAM and processor counts locally at startup. A first-run automatic setting conservatively selects Eco below 8 GB RAM or 4 logical processors and Balanced otherwise; High is never selected without GPU evidence. Any saved or newly selected manual mode always wins.
-- While quality remains automatic, sustained performance below 45 FPS lowers one mode after eight samples. Recovery requires 30 healthy samples, changes only one step at a time, and never exceeds the hardware recommendation. Manual quality choices disable adaptation.
-- Stops the Babylon.js render loop when the window is minimized and reduces activity sampling from 5 seconds to 30 seconds.
-- Provides first-run onboarding, visible keyboard focus, native keyboard controls, and privacy/help guidance that can be reopened at any time.
-- Creates user-requested city backups and privacy-bounded diagnostic reports as local JSON files under the application data folder. Export types, paths, JSON structure, and size are validated by the native boundary.
-- Works offline after installation and reads system inventory without modifying applications or the registry.
-
-## System requirements
-
-- Windows 10 or Windows 11, 64-bit
-- WebView2 Runtime (included with current Windows 10/11 installations and managed by Windows)
-- A GPU capable of WebGL 2 is recommended
-
-The installer is unsigned. Windows may display a SmartScreen warning until a valid code-signing certificate is provided. The installer never downloads WebView2; if it is missing or damaged, install or repair it separately before using AI City offline.
-
-## Version 0.1 deliverables
-
-The `releases` folder contains the unsigned x64 NSIS installer, portable ZIP, and SHA-256 checksums. The portable ZIP includes the optimized executable plus this README, build instructions, release notes, test report, third-party notices, and user guide. See [RELEASE_NOTES.md](RELEASE_NOTES.md) for the release summary.
-
-## Run from source
-
-Install these development prerequisites first:
-
-- Node.js 20 or newer
-- Rust stable with the MSVC toolchain
-- Microsoft C++ Build Tools and a Windows SDK
-- WebView2 Runtime
-
-Then run in PowerShell:
-
-```powershell
-cd "C:\path\to\AI-City"
-npm.cmd install
-npm.cmd run tauri dev
-```
-
-## Verify
-
-```powershell
-cd "C:\path\to\AI-City"
-npm.cmd run check
-```
-
-This compiles the frontend, verifies archived-layout and monitoring recovery behavior, runs the Rust unit tests, and treats Clippy warnings as errors.
-
-## Build
-
-Create an optimized executable without an installer:
-
-```powershell
-npm.cmd run tauri build -- --no-bundle
-```
-
-Create the unsigned NSIS installer:
-
-```powershell
-npm.cmd run tauri build
-```
-
-Build-time internet access may be required for approved Node, Rust, Tauri, or installer dependencies. The built application does not make runtime network requests.
-
-## Local data and privacy
-
-Settings and the building-layout archive are JSON values stored in `%APPDATA%\com.samay.aicity\ai-city.db`. SQLite is compiled into the application, so no database service or runtime download is needed. On the first Day 2-or-newer launch, valid values from the previous WebView localStorage are migrated once and then removed from that store. Invalid values are retained in a local recovery table; a physically corrupt database is renamed to `ai-city.corrupt-<timestamp>.db` before a fresh database is created.
-
-Uninstalling an application removes it from the active inventory but does not delete its saved location. Use the privacy selector to show full names, reveal names only on selection, or display generic labels.
-
-The discovery code is read-only. It does not uninstall, launch, update, or alter applications.
-
-## Project structure
-
-```text
-src/                    TypeScript UI and Babylon.js city
-src-tauri/src/          Rust inventory and process matching
-src-tauri/icons/        Original AI City icon sources
-reports/                Verified checkpoint report and UI evidence
-releases/               Installer, portable ZIP, and checksums
-scripts/                Release integrity, clean-machine, and soak checks
-BUILD.md                 Reproducible Windows build instructions
-ROADMAP.md               Gated 15-day completion plan
-TEST-REPORT.md           Honest test, performance, and limitation report
-USER_GUIDE.md           End-user controls and privacy behavior
-```
-
-## Scope and licensing
+The application uses transparent rule-based classification, visualization, and performance decisions. It contains no machine-learning model, cloud AI, external AI API, login, telemetry, analytics, remote database, or runtime download.
 
 Publisher: **Samay**
 
-The repository is intended to remain private during initial development. No open-source license has been selected, so the source is not licensed for redistribution yet. Choose an appropriate open-source or source-available license before making the repository public.
+Platform: **Windows 10/11 x64**
 
-See [USER_GUIDE.md](USER_GUIDE.md) for operation and [reports/CHECKPOINT-01.md](reports/CHECKPOINT-01.md) for verified results, known limits, and deferred milestones.
+Current version: **0.1.1 (unsigned)**
+
+## Version 0.1.1 highlights
+
+- Builds a connected city grid before placing applications: 416 straight road segments, 249 intersections, 160 blocks, and 1,264 application plots.
+- Places every organized building on a validated road-side plot with bounded setback, spacing, height, and road-facing entrance rotation.
+- Adds thin-instanced roads, sidewalks, curbs, lane markings, crosswalks, traffic signals, district signs, and 1,512 deterministic streetlight sites.
+- Uses reliable Win32 `EstimatedSize` metadata, when available, to calculate bounded building volume and height. Missing sizes use a documented neutral fallback.
+- Preserves saved building structure and plot across application updates. Uninstall archives the identity and plot; a reliable reinstall can restore it.
+- Updates process activity by changing existing materials only; it does not move buildings or rebuild roads.
+- Centralizes Eco, Balanced, and High quality profiles. Streetlights share meshes/materials and use at most 0, 4, or 8 nearby real lights.
+- Records privacy-bounded frame diagnostics, including moving-average FPS, frame time, draw calls, active meshes/lights, triangles, memory when WebView2 exposes it, and city-object count.
+- Stops rendering while minimized and reduces local process monitoring from 5 seconds to 30 seconds until restore.
+- Migrates only after an explicit confirmation and local backup. Invalid organized data safely falls back to the retained v0.1.0 layout.
+
+The existing Win32/packaged discovery, conservative filtering, reliable-only process matching, application classification, search, filters, privacy modes, cameras, SQLite storage, backups, diagnostics, and offline boundary remain in place.
+
+## Organized layout behavior
+
+Fresh profiles start with the organized grid. Existing v0.1.0 data remains on the legacy renderer until the user chooses **Organized grid** and confirms **Regenerate Organized City**. The transaction exports a backup, generates and validates in memory, saves only after success, and keeps the complete legacy layout for rollback.
+
+The generator is deterministic for the same stable application identities and saved plan. Unknown processes stay Unknown; the layout layer never guesses identity or changes the native classification result.
+
+Architecture details:
+
+- [City layout architecture](docs/CITY_LAYOUT_ARCHITECTURE.md)
+- [Road system](docs/ROAD_SYSTEM.md)
+- [Building dimension rules](docs/BUILDING_DIMENSION_RULES.md)
+- [Rendering and performance](docs/RENDERING_PERFORMANCE.md)
+- [Layout migration](docs/LAYOUT_MIGRATION.md)
+
+## System requirements
+
+- Windows 10 or Windows 11, 64-bit only
+- Microsoft Edge WebView2 Runtime
+- WebGL 2-capable GPU recommended
+
+The release is unsigned because no code-signing certificate was supplied. Windows SmartScreen may warn. The installer does not download WebView2; repair or install WebView2 separately if the Windows runtime is missing or damaged.
+
+## Release files
+
+The `releases` directory contains:
+
+- `AI-City-of-My-Computer-Setup-v0.1.1.exe`
+- `AI-City-of-My-Computer-Portable-v0.1.1.zip`
+- `AI-City-of-My-Computer-Source-v0.1.1.zip`
+- `SHA256SUMS.txt`
+
+Verify the checksums before running a downloaded executable. See [release notes](RELEASE_NOTES.md) and the honest [test report](TEST_REPORT.md).
+
+## Run from source
+
+Install Node.js 20 or newer, Rust stable with the MSVC toolchain, Microsoft C++ Build Tools/Windows SDK, and WebView2. Then run:
+
+```powershell
+git clone https://github.com/1SAMAY/AI-City-of-My-Computer.git
+cd AI-City-of-My-Computer
+npm.cmd ci
+npm.cmd run tauri dev
+```
+
+Build-time internet access may be needed for the approved Node, Rust, Tauri, Babylon.js, or Windows toolchain dependencies. The built application works offline.
+
+## Verify and build
+
+```powershell
+npm.cmd run check
+cargo test --manifest-path src-tauri/Cargo.toml live_inventory_smoke -- --ignored --nocapture
+npm.cmd run tauri build
+```
+
+Detailed, reproducible commands are in [BUILD.md](BUILD.md).
+
+## Local data and privacy
+
+Settings and layouts are stored in `%APPDATA%\com.samay.aicity\ai-city.db`. SQLite is bundled; no database service is needed. Physically corrupt databases are renamed to `ai-city.corrupt-<timestamp>.db` before a clean local database is created.
+
+**Backup City** and **Export Diagnostics** write user-requested JSON files below `%APPDATA%\com.samay.aicity\exports`. Diagnostic exports exclude application names, publishers, versions, process names, and paths.
+
+Discovery is read-only. AI City does not launch, uninstall, update, or alter installed applications or the registry.
+
+## Repository map
+
+```text
+src/                    TypeScript UI, city planning, and Babylon renderer
+src-tauri/src/          Rust inventory, monitoring, storage, and exports
+docs/                   v0.1.1 audit, architecture, migration, and QA plans
+reports/                Current-PC evidence and historical milestone reports
+releases/               Installer, portable/source archives, and checksums
+scripts/                Build, release-integrity, clean-machine, and soak checks
+BUILD.md                Reproducible Windows build and packaging instructions
+TEST_REPORT.md          Honest v0.1.1 verification and limitations
+USER_GUIDE.md           End-user controls, migration, and privacy behavior
+```
+
+## Source license status
+
+This repository is intended to remain private during initial development. No project source license has been selected, so the source is not licensed for redistribution. Select an appropriate open-source or source-available license before making the repository public. Third-party terms are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
