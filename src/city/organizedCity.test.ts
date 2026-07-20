@@ -42,6 +42,10 @@ check(first.roads.every((road) => road.connectedRoadIds.length > 0), "every road
 check(first.intersections.some((item) => item.trafficLightsEnabled), "main intersections need traffic-light sites");
 check(first.streetlights.length > 0, "organized roads need aligned streetlight placements");
 check(
+  first.plots.filter((plot) => plot.allowedBuildingTypes.includes("landmark")).every((plot) => plot.width >= 19),
+  "reserved landmark plots must contain the procedural landmarks",
+);
+check(
   Object.values(first.buildings).every((building) => building.rotation === 0 || building.rotation === Math.PI),
   "building entrances must face their horizontal block road",
 );

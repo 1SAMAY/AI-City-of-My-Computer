@@ -278,14 +278,29 @@ function buildRoadsAndBlocks(): { roads: RoadSegment[]; blocks: CityBlock[]; plo
           plotIds: [],
         };
 
+        if (district.landmarkPlot && column === 0 && row === 0) {
+          const plotId = `plot-${districtSlug}-landmark`;
+          plots.push({
+            plotId,
+            blockId,
+            districtId: district.id,
+            position: { ...block.position },
+            rotation: 0,
+            width: block.width - city.buildingSetback * 2,
+            depth: block.depth - city.buildingSetback * 2,
+            roadFacingDirection: "south",
+            occupied: false,
+            allowedBuildingTypes: ["landmark"],
+            maximumHeight: district.maximumHeight,
+          });
+          block.plotIds.push(plotId);
+          blocks.push(block);
+          continue;
+        }
+
         for (let plotRow = 0; plotRow < city.plotRows; plotRow += 1) {
           for (let plotColumn = 0; plotColumn < city.plotColumns; plotColumn += 1) {
             const plotId = `plot-${districtSlug}-${column}-${row}-${plotColumn}-${plotRow}`;
-            const isLandmark = district.landmarkPlot
-              && column === 0
-              && row === 0
-              && plotColumn === 0
-              && plotRow === 0;
             const facing: RoadFacingDirection = plotRow === 0 ? "north" : "south";
             const xOffset = (plotColumn - (city.plotColumns - 1) / 2)
               * (city.plotWidth + city.buildingSpacing);
@@ -304,7 +319,7 @@ function buildRoadsAndBlocks(): { roads: RoadSegment[]; blocks: CityBlock[]; plo
               depth: city.plotDepth,
               roadFacingDirection: facing,
               occupied: false,
-              allowedBuildingTypes: [isLandmark ? "landmark" : "application"],
+              allowedBuildingTypes: ["application"],
               maximumHeight: district.maximumHeight,
             });
             block.plotIds.push(plotId);
