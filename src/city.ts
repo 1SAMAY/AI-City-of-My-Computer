@@ -2,7 +2,10 @@ import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { Engine } from "@babylonjs/core/Engines/engine";
 import { PointerEventTypes } from "@babylonjs/core/Events/pointerEvents";
 import { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
+import { SceneInstrumentation } from "@babylonjs/core/Instrumentation/sceneInstrumentation";
+import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
 import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
+import { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGenerator";
 import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
@@ -25,6 +28,18 @@ export interface CityApp {
   active: boolean;
 }
 
+export interface CityRenderStats {
+  currentFps: number;
+  averageFps: number;
+  frameTimeMs: number;
+  drawCalls: number;
+  activeMeshes: number;
+  activeLights: number;
+  triangles: number;
+  memoryMb: number | null;
+  cityObjectCount: number;
+}
+
 const COLORS: Record<string, Color3> = {
   Gaming: Color3.FromHexString("#ff2bd6"),
   Development: Color3.FromHexString("#12d9ff"),
@@ -41,6 +56,10 @@ export class CityRenderer {
   private readonly scene: Scene;
   private readonly camera: FreeCamera;
   private readonly glow: GlowLayer;
+  private readonly instrumentation: SceneInstrumentation;
+  private readonly directional: DirectionalLight;
+  private ground!: Mesh;
+  private shadowGenerator: ShadowGenerator | null = null;
   private readonly buildings = new Map<string, Mesh>();
   private readonly appCategories = new Map<string, string>();
   private readonly activeIds = new Set<string>();
@@ -56,6 +75,7 @@ export class CityRenderer {
   private tourStartedAt = 0;
   private pulse = 0;
   private lastStatsAt = 0;
+  private readonly fpsHistory: number[] = [];
   private glowBaseIntensity = 0.65;
   private quality: QualityMode = "balanced";
   private readonly renderFrame = () => this.render();
@@ -63,7 +83,7 @@ export class CityRenderer {
   constructor(
     canvas: HTMLCanvasElement,
     private readonly onSelect: (id: string | null) => void,
-    private readonly onStats: (fps: number) => void,
+    private readonly onStats: (stats: CityRenderStats) => void,
     private readonly onTourChange: (active: boolean) => void,
     organizedPlan: OrganizedCityPlan | null = null,
   ) {
@@ -80,6 +100,8 @@ export class CityRenderer {
     this.scene.fogColor = Color3.FromHexString("#050b17");
     this.scene.collisionsEnabled = true;
     this.scene.gravity = new Vector3(0, -0.2, 0);
+    this.instrumentation = new SceneInstrumentation(this.scene);
+    this.instrumentation.captureFrameTime = true;
 
     this.camera = new FreeCamera("free-fly", new Vector3(0, 48, -78), this.scene);
     this.camera.setTarget(new Vector3(0, 8, 0));
@@ -99,6 +121,10 @@ export class CityRenderer {
     ambient.intensity = 0.55;
     ambient.diffuse = Color3.FromHexString("#8bb7ff");
     ambient.groundColor = Color3.FromHexString("#080316");
+    this.directional = new DirectionalLight("city-directional", new Vector3(-0.45, -1, 0.35), this.scene);
+    this.directional.position.set(45, 90, -35);
+    this.directional.diffuse = Color3.FromHexString("#88a9dd");
+    this.directional.intensity = 0.22;
 
     this.glow = new GlowLayer("city-glow", this.scene, { blurKernelSize: 24 });
     this.glow.intensity = 0.65;
@@ -185,6 +211,7 @@ export class CityRenderer {
     this.scene.fogDensity = profile.fogDensity;
     this.organizedEnvironment?.setQuality(mode, this.camera.position);
     this.updateBuildingDetail();
+    this.configureShadows(mode);
   }
 
   setReducedMotion(reduced: boolean): void {
@@ -239,6 +266,7 @@ export class CityRenderer {
     const width = plan ? plan.bounds.halfWidth * 2 + 40 : 360;
     const depth = plan ? plan.bounds.halfDepth * 2 + 40 : 360;
     const ground = MeshBuilder.CreateGround("ground", { width, height: depth }, this.scene);
+    this.ground = ground;
     const material = new StandardMaterial("ground-material", this.scene);
     material.diffuseColor = Color3.FromHexString("#060b14");
     material.specularColor = Color3.FromHexString("#071c32");
@@ -448,20 +476,40 @@ export class CityRenderer {
     entrance.material = this.material(app.category, "active");
     details.push(entrance);
     this.buildingDetails.set(app.id, details);
+    this.shadowGenerator?.addShadowCaster(mesh);
     return mesh;
   }
 
   private updateBuildingDetail(): void {
-    const showRoof = this.quality !== "eco";
-    const showEntrance = this.quality === "high";
-    for (const details of this.buildingDetails.values()) {
-      details[0]?.setEnabled(showRoof);
-      details[1]?.setEnabled(showEntrance);
+    const detail = RENDER_QUALITY_PROFILES[this.quality].buildingDetail;
+    for (const [id, details] of this.buildingDetails) {
+      const building = this.buildings.get(id);
+      const distance = building
+        ? Vector3.DistanceSquared(building.position, this.camera.position)
+        : Number.POSITIVE_INFINITY;
+      details[0]?.setEnabled(detail !== "low" && distance <= (detail === "high" ? 320 ** 2 : 190 ** 2));
+      details[1]?.setEnabled(detail === "high" && distance <= 130 ** 2);
     }
   }
 
+  private configureShadows(mode: QualityMode): void {
+    this.shadowGenerator?.dispose();
+    this.shadowGenerator = null;
+    this.ground.receiveShadows = false;
+    const profile = RENDER_QUALITY_PROFILES[mode];
+    if (!profile.shadowEnabled) return;
+    const generator = new ShadowGenerator(profile.shadowMapSize, this.directional);
+    generator.useBlurExponentialShadowMap = true;
+    generator.blurKernel = 12;
+    for (const mesh of this.buildings.values()) generator.addShadowCaster(mesh);
+    this.ground.receiveShadows = true;
+    this.shadowGenerator = generator;
+  }
+
   private disposeBuilding(id: string): void {
-    this.buildings.get(id)?.dispose();
+    const building = this.buildings.get(id);
+    if (building) this.shadowGenerator?.removeShadowCaster(building);
+    building?.dispose();
     this.buildings.delete(id);
     this.buildingDetails.get(id)?.forEach((mesh) => mesh.dispose());
     this.buildingDetails.delete(id);
@@ -529,7 +577,27 @@ export class CityRenderer {
     const now = performance.now();
     if (now - this.lastStatsAt > 1000) {
       this.lastStatsAt = now;
-      this.onStats(Math.round(this.engine.getFps()));
+      this.updateBuildingDetail();
+      const currentFps = Math.round(this.engine.getFps());
+      this.fpsHistory.push(currentFps);
+      if (this.fpsHistory.length > 30) this.fpsHistory.shift();
+      const memory = (performance as Performance & {
+        memory?: { usedJSHeapSize: number };
+      }).memory?.usedJSHeapSize;
+      this.onStats({
+        currentFps,
+        averageFps: Math.round(this.fpsHistory.reduce((sum, value) => sum + value, 0) / this.fpsHistory.length),
+        frameTimeMs: Number((this.instrumentation.frameTimeCounter.lastSecAverage || 1000 / Math.max(1, currentFps)).toFixed(2)),
+        drawCalls: Math.round(this.instrumentation.drawCallsCounter.lastSecAverage),
+        activeMeshes: this.scene.getActiveMeshes().length,
+        activeLights: this.scene.lights.filter((light) => light.isEnabled()).length,
+        triangles: Math.round(this.scene.getActiveIndices() / 3),
+        memoryMb: memory ? Number((memory / 1024 / 1024).toFixed(1)) : null,
+        cityObjectCount: this.scene.meshes.reduce(
+          (count, mesh) => count + Math.max(1, mesh instanceof Mesh ? mesh.thinInstanceCount : 0),
+          0,
+        ),
+      });
     }
   }
 }

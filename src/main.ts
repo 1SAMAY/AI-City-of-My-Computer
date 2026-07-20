@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { ActivityUpdate, applyActivity } from "./activity";
-import { CameraMode, CityRenderer, QualityMode } from "./city";
+import { CameraMode, CityRenderer, QualityMode, type CityRenderStats } from "./city";
 import { BuildingLayout, ensureLayout } from "./layout";
 import { initialQuality } from "./quality";
 import { AdaptiveQualityGovernor } from "./performance";
@@ -110,6 +110,7 @@ let qualityGovernor: AdaptiveQualityGovernor | null = null;
 let hiddenComponentCount = 0;
 let unknownProcessCount: number | null = 0;
 let inventoryWarnings: string[] = [];
+let latestRenderStats: CityRenderStats | null = null;
 
 const required = <T extends HTMLElement>(id: string): T => {
   const element = document.getElementById(id);
@@ -404,6 +405,7 @@ async function writeLocalExport(kind: "backup" | "diagnostics"): Promise<ExportR
           reducedMotion: settings.reducedMotion,
           renderingPaused: paused,
           cityLayoutEngine: layoutDocument.activeEngine,
+          renderMetrics: latestRenderStats,
         },
         privacy: "No application names, publishers, versions, process names, or paths are included.",
       };
@@ -709,15 +711,20 @@ async function start(): Promise<void> {
       renderAppList();
       renderDetails();
     },
-    (fps) => {
-      required("fps").textContent = String(fps);
-      const adapted = qualityGovernor?.sample(fps, settings.quality);
+    (stats) => {
+      latestRenderStats = stats;
+      required("fps").textContent = String(stats.currentFps);
+      const adapted = qualityGovernor?.sample(stats.averageFps, settings.quality);
       if (adapted && adapted !== settings.quality) {
+        const previous = settings.quality;
         settings.quality = adapted;
         required<HTMLSelectElement>("quality").value = adapted;
         city.setQuality(adapted);
         saveSettings();
         updateQualitySource();
+        console.info(
+          `[AI City] Adaptive quality ${previous} -> ${adapted}; average ${stats.averageFps} FPS, ${stats.frameTimeMs} ms frame time.`,
+        );
         showNotice(`Adaptive performance changed graphics quality to ${adapted}.`);
       }
     },
