@@ -11,7 +11,7 @@ This roadmap continues from the verified vertical slice already shipped. A day i
 | 5 | Procedural building identity | Stable app attributes produce deterministic, visibly distinct building forms | Complete (2026-07-20) |
 | 6 | Roads, districts, and persistent city layout | District placement and road connections are deterministic and remain stable across refreshes | Complete (2026-07-20) |
 | 7 | First-person camera | Walk controls, collision boundaries, exit control, and reduced-motion behavior pass a GUI smoke test | Complete (2026-07-20) |
-| 8 | Cinematic camera | A cancellable local tour works without overriding user control or causing motion when reduced motion is enabled | Pending |
+| 8 | Cinematic camera | A cancellable local tour works without overriding user control or causing motion when reduced motion is enabled | Complete (2026-07-20) |
 | 9 | Premium Gaming and Development landmarks | Original procedural landmarks are distinct, readable, and use no copied artwork | Pending |
 | 10 | Hardware probe and automatic initial quality | A local hardware capability result selects a safe initial mode and always allows manual override | Pending |
 | 11 | Adaptive performance governor | Sustained frame-time pressure downgrades gradually; stable recovery avoids rapid oscillation | Pending |

@@ -10,6 +10,7 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { MeshBuilder } from "@babylonjs/core/Meshes/meshBuilder";
 import { Scene } from "@babylonjs/core/scene";
 import { districtRoads, type BuildingLayout } from "./layout";
+import { cinematicPose } from "./navigation";
 
 export type QualityMode = "eco" | "balanced" | "high";
 export type CameraMode = "fly" | "walk";
@@ -44,6 +45,8 @@ export class CityRenderer {
   private paused = false;
   private reducedMotion = false;
   private cameraMode: CameraMode = "fly";
+  private tourActive = false;
+  private tourStartedAt = 0;
   private pulse = 0;
   private lastStatsAt = 0;
   private readonly renderFrame = () => this.render();
@@ -52,6 +55,7 @@ export class CityRenderer {
     canvas: HTMLCanvasElement,
     private readonly onSelect: (id: string | null) => void,
     private readonly onStats: (fps: number) => void,
+    private readonly onTourChange: (active: boolean) => void,
   ) {
     this.engine = new Engine(canvas, true, {
       preserveDrawingBuffer: false,
@@ -95,6 +99,10 @@ export class CityRenderer {
       this.select(typeof id === "string" ? id : null);
     });
 
+    canvas.addEventListener("pointerdown", () => this.stopTour());
+    canvas.addEventListener("wheel", () => this.stopTour());
+    window.addEventListener("keydown", () => this.stopTour());
+
     window.addEventListener("resize", () => this.engine.resize());
     this.engine.runRenderLoop(this.renderFrame);
   }
@@ -125,6 +133,7 @@ export class CityRenderer {
   }
 
   select(id: string | null, focus = false): void {
+    this.stopTour();
     if (id && !this.buildings.has(id)) id = null;
     this.selectedId = id;
     this.updateMaterials();
@@ -141,9 +150,11 @@ export class CityRenderer {
 
   setReducedMotion(reduced: boolean): void {
     this.reducedMotion = reduced;
+    if (reduced) this.stopTour();
   }
 
   setCameraMode(mode: CameraMode): void {
+    this.stopTour();
     this.cameraMode = mode;
     const walking = mode === "walk";
     this.camera.applyGravity = walking;
@@ -156,6 +167,21 @@ export class CityRenderer {
       this.camera.position.set(0, 48, -78);
       this.camera.setTarget(new Vector3(0, 8, 0));
     }
+  }
+
+  startTour(): boolean {
+    if (this.reducedMotion) return false;
+    this.setCameraMode("fly");
+    this.tourActive = true;
+    this.tourStartedAt = performance.now();
+    this.onTourChange(true);
+    return true;
+  }
+
+  stopTour(): void {
+    if (!this.tourActive) return;
+    this.tourActive = false;
+    this.onTourChange(false);
   }
 
   setPaused(paused: boolean): void {
@@ -307,6 +333,11 @@ export class CityRenderer {
   }
 
   private render(): void {
+    if (this.tourActive) {
+      const pose = cinematicPose(performance.now() - this.tourStartedAt);
+      this.camera.position.set(pose.x, pose.y, pose.z);
+      this.camera.setTarget(new Vector3(0, pose.targetY, 0));
+    }
     this.camera.position.y = Math.max(this.cameraMode === "walk" ? 1.8 : 2.2, this.camera.position.y);
     if (!this.reducedMotion) {
       this.pulse += this.engine.getDeltaTime() / 1000;
