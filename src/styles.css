@@ -386,6 +386,13 @@ input[type="checkbox"]:checked::after {
 
 .text-action:hover { color: var(--cyan); }
 
+.data-actions {
+  display: flex;
+  gap: 4px;
+}
+
+.data-actions .text-action { font-size: 8px; }
+
 .app-index {
   display: flex;
   flex: 1;
