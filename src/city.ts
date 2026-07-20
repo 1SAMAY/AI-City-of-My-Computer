@@ -618,7 +618,7 @@ export class CityRenderer {
         currentFps,
         averageFps: Math.round(this.fpsHistory.reduce((sum, value) => sum + value, 0) / this.fpsHistory.length),
         frameTimeMs: Number((this.instrumentation.frameTimeCounter.lastSecAverage || 1000 / Math.max(1, currentFps)).toFixed(2)),
-        drawCalls: Math.round(this.instrumentation.drawCallsCounter.lastSecAverage),
+        drawCalls: this.instrumentation.drawCallsCounter.current,
         activeMeshes: this.scene.getActiveMeshes().length,
         activeLights: this.scene.lights.filter((light) => light.isEnabled()).length,
         triangles: Math.round(this.scene.getActiveIndices() / 3),
