@@ -4,7 +4,7 @@ AI City turns installed Windows applications into a private, interactive cyberpu
 
 This repository currently contains the first verified vertical slice, not the entire long-term product vision.
 
-Development now follows the gated [15-day completion roadmap](ROADMAP.md). Current daily evidence is recorded in [reports/DAY-08-CINEMATIC-TOUR.md](reports/DAY-08-CINEMATIC-TOUR.md).
+Development now follows the gated [15-day completion roadmap](ROADMAP.md). Current daily evidence is recorded in [reports/DAY-09-LANDMARKS.md](reports/DAY-09-LANDMARKS.md).
 
 ## What works now
 
@@ -22,6 +22,7 @@ Development now follows the gated [15-day completion roadmap](ROADMAP.md). Curre
 - Renders a procedural neon city with a free-fly camera, selectable buildings, application search, district filters, active-only filtering, privacy modes, and Eco/Balanced/High quality modes.
 - Provides a keyboard-accessible first-person walk mode with WASD/pointer controls, gravity, collisions against the ground and application buildings, invisible city-edge boundaries, and an explicit button or `Esc` exit.
 - Provides a deterministic 30-second local cinematic orbit that can be stopped explicitly and cancels immediately on keyboard, pointer, wheel, selection, or camera-mode input. The tour is disabled while Reduced motion is enabled.
+- Adds two original premium procedural landmarks: the magenta Neon Arena for Gaming and the cyan stacked Code Spire for Development. They use only Babylon primitives and locally defined materials—no copied artwork or external asset.
 - Stops the Babylon.js render loop when the window is minimized and reduces activity sampling from 5 seconds to 30 seconds.
 - Works offline after installation and reads system inventory without modifying applications or the registry.
 

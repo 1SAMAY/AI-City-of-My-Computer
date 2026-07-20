@@ -18,6 +18,13 @@ Walk mode does not add camera bobbing or transition animation. It therefore rema
 
 Select **Start City Tour** for a local cinematic orbit around the city. Select **Stop City Tour**, press any key, click or drag in the city, use the pointer wheel, select a building, or enter another camera mode to take control immediately. The tour button is disabled when Reduced motion is enabled, and enabling Reduced motion stops an active tour.
 
+## Premium landmarks
+
+- **Neon Arena / Gaming:** a magenta twelve-sided platform, four tapered pylons, and an elevated halo.
+- **Code Spire / Development:** a cyan foundation, five alternating stacked blocks, and a tapered antenna.
+
+Both landmarks are generated locally from basic 3D shapes. They do not contain downloaded or copied game artwork.
+
 ## Find applications
 
 - **Search applications** filters the left list by its visible label.

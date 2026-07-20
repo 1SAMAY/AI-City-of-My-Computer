@@ -543,6 +543,19 @@ input[type="checkbox"]:checked::after {
 .violet { color: var(--violet); }
 .green { color: var(--green); }
 
+.landmark-key {
+  position: absolute;
+  bottom: 32px;
+  left: 20px;
+  display: flex;
+  gap: 14px;
+  padding: 6px 9px;
+  background: rgba(2, 7, 14, 0.68);
+  font: 9px "Cascadia Mono", Consolas, monospace;
+  letter-spacing: 0.06em;
+  pointer-events: none;
+}
+
 .notice {
   position: absolute;
   top: 59px;
