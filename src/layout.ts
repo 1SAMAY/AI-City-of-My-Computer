@@ -1,4 +1,13 @@
-import type { BuildingLayout } from "./city";
+export interface BuildingLayout {
+  x: number;
+  z: number;
+  height: number;
+  width: number;
+  depth: number;
+  rotation: number;
+  style: number;
+  district: string;
+}
 
 interface LayoutApp {
   id: string;
@@ -26,6 +35,20 @@ function hash32(value: string): number {
   return hash >>> 0;
 }
 
+export function buildingForm(id: string): Pick<
+  BuildingLayout,
+  "height" | "width" | "depth" | "rotation" | "style"
+> {
+  const hash = hash32(id);
+  return {
+    height: 5 + ((hash >>> 8) % 18),
+    width: 3.1 + ((hash >>> 2) % 6) * 0.28,
+    depth: 3.1 + ((hash >>> 12) % 6) * 0.28,
+    rotation: ((hash >>> 20) % 4) * (Math.PI / 2),
+    style: (hash >>> 28) % 4,
+  };
+}
+
 export function ensureLayout(
   inventory: LayoutApp[],
   layout: Record<string, BuildingLayout>,
@@ -47,23 +70,22 @@ export function ensureLayout(
     const district = DISTRICT_CENTERS[app.category] ? app.category : "Other";
     const center = DISTRICT_CENTERS[district];
     const hash = hash32(app.id);
-    const width = 19;
-    const slots = width * width;
+    const gridWidth = 19;
+    const slots = gridWidth * gridWidth;
+    const form = buildingForm(app.id);
     let placed = false;
 
     for (let probe = 0; probe < slots; probe += 1) {
       const slot = (hash + probe * 37) % slots;
-      const x = center.x + ((slot % width) - 9) * 5.2;
-      const z = center.z + (Math.floor(slot / width) - 9) * 5.2;
+      const x = center.x + ((slot % gridWidth) - 9) * 5.2;
+      const z = center.z + (Math.floor(slot / gridWidth) - 9) * 5.2;
       const key = `${x.toFixed(1)},${z.toFixed(1)}`;
       if (occupied.has(key)) continue;
       occupied.add(key);
       layout[app.id] = {
         x,
         z,
-        height: 5 + ((hash >>> 8) % 18),
-        rotation: ((hash >>> 20) % 4) * (Math.PI / 2),
-        style: (hash >>> 28) % 3,
+        ...form,
         district,
       };
       placed = true;
@@ -76,9 +98,7 @@ export function ensureLayout(
       layout[app.id] = {
         x: 180 + (overflow % 20) * 5.2,
         z: -50 + Math.floor(overflow / 20) * 5.2,
-        height: 5 + ((hash >>> 8) % 18),
-        rotation: 0,
-        style: hash % 3,
+        ...form,
         district,
       };
       changed = true;

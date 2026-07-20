@@ -9,6 +9,7 @@ import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { MeshBuilder } from "@babylonjs/core/Meshes/meshBuilder";
 import { Scene } from "@babylonjs/core/scene";
+import type { BuildingLayout } from "./layout";
 
 export type QualityMode = "eco" | "balanced" | "high";
 
@@ -16,15 +17,6 @@ export interface CityApp {
   id: string;
   category: string;
   active: boolean;
-}
-
-export interface BuildingLayout {
-  x: number;
-  z: number;
-  height: number;
-  rotation: number;
-  style: number;
-  district: string;
 }
 
 const COLORS: Record<string, Color3> = {
@@ -206,12 +198,27 @@ export class CityRenderer {
       layout.style === 1
         ? MeshBuilder.CreateCylinder(
             `building-${app.id}`,
-            { ...common, diameter: 3.5, tessellation: 6 },
+            { ...common, diameter: (layout.width + layout.depth) / 2, tessellation: 6 },
             this.scene,
           )
+        : layout.style === 3
+          ? MeshBuilder.CreateCylinder(
+              `building-${app.id}`,
+              {
+                ...common,
+                diameterTop: Math.min(layout.width, layout.depth) * 0.58,
+                diameterBottom: Math.max(layout.width, layout.depth),
+                tessellation: 8,
+              },
+              this.scene,
+            )
         : MeshBuilder.CreateBox(
             `building-${app.id}`,
-            { ...common, width: layout.style === 2 ? 4.2 : 3.4, depth: 3.4 },
+            {
+              ...common,
+              width: layout.style === 2 ? layout.width * 0.72 : layout.width,
+              depth: layout.style === 2 ? layout.depth * 1.28 : layout.depth,
+            },
             this.scene,
           );
     mesh.position.set(layout.x, layout.height / 2, layout.z);
