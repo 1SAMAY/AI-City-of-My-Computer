@@ -1,0 +1,16 @@
+﻿{
+    "TestedAt":  "2026-07-20T14:46:53.5254959Z",
+    "Target":  "Windows 11",
+    "Build":  26200,
+    "Architecture":  "x64",
+    "ReleaseIntegrity":  "PASS",
+    "InstallerSignature":  "NotSigned",
+    "PortableSignature":  "NotSigned",
+    "ManualChecksRequired":  [
+                                 "Install and launch without Node.js or Rust installed",
+                                 "Launch portable executable without installation",
+                                 "Confirm inventory, activity, cameras, onboarding, backup, and diagnostics",
+                                 "Disconnect networking and repeat launch",
+                                 "Uninstall and confirm only AI City files are removed"
+                             ]
+}
