@@ -551,9 +551,13 @@ export class CityRenderer {
     if (existing) return existing;
 
     const color = COLORS[category] ?? COLORS.Other;
+    const organized = this.organizedPlan !== null;
+    const emissiveScale = organized
+      ? state === "idle" ? 0.06 : state === "active" ? 0.32 : 0.48
+      : state === "idle" ? 0.08 : state === "active" ? 0.8 : 1.15;
     const material = new StandardMaterial(key, this.scene);
-    material.diffuseColor = color.scale(state === "idle" ? 0.14 : 0.35);
-    material.emissiveColor = color.scale(state === "idle" ? 0.08 : state === "active" ? 0.8 : 1.15);
+    material.diffuseColor = color.scale(state === "idle" ? 0.14 : organized ? 0.22 : 0.35);
+    material.emissiveColor = color.scale(emissiveScale);
     material.specularColor = color.scale(0.75);
     if (state === "idle") material.alpha = 0.88;
     this.materials.set(key, material);
@@ -570,8 +574,9 @@ export class CityRenderer {
         details[0].material = this.material(category, "idle");
         details[1].material = this.material(category, this.activeIds.has(id) ? "active" : "idle");
       }
-      mesh.scaling.x = state === "selected" ? 1.18 : 1;
-      mesh.scaling.z = state === "selected" ? 1.18 : 1;
+      const selectedScale = state === "selected" && !this.organizedPlan ? 1.18 : 1;
+      mesh.scaling.x = selectedScale;
+      mesh.scaling.z = selectedScale;
     }
   }
 
