@@ -4,7 +4,7 @@ AI City turns installed Windows applications into a private, interactive cyberpu
 
 This repository currently contains the first verified vertical slice, not the entire long-term product vision.
 
-Development now follows the gated [15-day completion roadmap](ROADMAP.md). Current daily evidence is recorded in [reports/DAY-04-MONITORING.md](reports/DAY-04-MONITORING.md).
+Development now follows the gated [15-day completion roadmap](ROADMAP.md). Current daily evidence is recorded in [reports/DAY-05-BUILDING-IDENTITY.md](reports/DAY-05-BUILDING-IDENTITY.md).
 
 ## What works now
 
@@ -13,6 +13,7 @@ Development now follows the gated [15-day completion roadmap](ROADMAP.md). Curre
 - Reconciles a Win32 registration with a Store package only when the registry explicitly reports the same `PackageFamilyName`. Similar names or publishers alone never trigger a merge.
 - Hides known runtimes, redistributables, updates, drivers, frameworks, helpers, and system components by default.
 - Gives each application a stable, version-independent ID and retains its building location locally after uninstall, ready for a later reinstall.
+- Derives height, footprint, rotation, and one of four procedural tower forms deterministically from that stable ID. Saved forms remain unchanged across refresh, update, uninstall, and reliable reinstall restoration.
 - Stores settings and the stable building-layout archive in a bundled local SQLite database. Existing WebView localStorage data migrates once; invalid JSON is archived and a corrupt database is quarantined before a clean replacement is created.
 - Marks a building active only when a running executable has a reliable exact-name or install-path match. Everything else remains `Unknown`.
 - Leaves equal process matches Unknown. Exact executable evidence wins over install roots, and the most specific unambiguous root wins over a broader root.

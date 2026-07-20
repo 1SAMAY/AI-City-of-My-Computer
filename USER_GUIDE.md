@@ -43,6 +43,8 @@ Privacy and quality choices are saved in a local SQLite database. The applicatio
 
 The building ID is based on stable evidence rather than the installed version. Updating an application should keep its existing design and position. If an application is uninstalled, its building leaves the active city while its former location remains archived locally. A reinstall can reclaim that location when the same stable identity is detected.
 
+Each new stable identity deterministically selects its tower height, footprint, orientation, and procedural form. The four form families include rectangular, narrow slab, hexagonal, and tapered octagonal towers. Older saved cities receive deterministic footprint values without moving buildings or changing their saved height, orientation, or form.
+
 Some packaged applications also register a Win32 uninstall entry. AI City combines those records only when Windows provides the same exact package-family identity on both records. Matching names or publishers are not enough. When a reliable package identity replaces an older internal Win32 identity, the older identity remains an alias so its archived building design and location can be restored.
 
 ## Minimized behavior

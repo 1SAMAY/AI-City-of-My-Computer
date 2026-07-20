@@ -1,8 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { ActivityUpdate, applyActivity } from "./activity";
-import { BuildingLayout, CityRenderer, QualityMode } from "./city";
-import { ensureLayout } from "./layout";
+import { CityRenderer, QualityMode } from "./city";
+import { BuildingLayout, buildingForm, ensureLayout } from "./layout";
 import "./styles.css";
 
 interface AppInfo {
@@ -110,7 +110,12 @@ function parseLayout(raw: string | null): Record<string, BuildingLayout> {
         [item.x, item.z, item.height, item.rotation, item.style].every(Number.isFinite) &&
         typeof item.district === "string"
       ) {
-        valid[id] = item as BuildingLayout;
+        const form = buildingForm(id);
+        valid[id] = {
+          ...(item as BuildingLayout),
+          width: Number.isFinite(item.width) ? item.width! : form.width,
+          depth: Number.isFinite(item.depth) ? item.depth! : form.depth,
+        };
       }
     }
     return valid;
