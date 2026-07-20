@@ -1,11 +1,22 @@
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { ActivityUpdate, applyActivity } from "./activity";
-import { CameraMode, CityRenderer, QualityMode } from "./city";
-import { BuildingLayout, buildingForm, ensureLayout } from "./layout";
+import { CameraMode, CityRenderer, QualityMode, type CityRenderStats } from "./city";
+import { BuildingLayout, ensureLayout } from "./layout";
 import { initialQuality } from "./quality";
 import { AdaptiveQualityGovernor } from "./performance";
 import { shortcutAction } from "./shortcuts";
+import {
+  createLayoutDocument,
+  parseLayoutDocument,
+  serializeLayoutDocument,
+  type CityLayoutEngine,
+  type LayoutDocumentV2,
+} from "./city/layoutDocument";
+import {
+  generateOrganizedCity,
+  type OrganizedCityPlan,
+} from "./city/organizedCity";
 import "./styles.css";
 
 interface AppInfo {
@@ -13,6 +24,7 @@ interface AppInfo {
   displayName: string;
   publisher: string;
   version: string;
+  installedSizeBytes: number | null;
   sourceType: string;
   category: string;
   legacyIds: string[];
@@ -82,6 +94,9 @@ const DEFAULT_SETTINGS: Settings = {
 };
 let apps: AppView[] = [];
 let layout: Record<string, BuildingLayout> = {};
+let layoutDocument: LayoutDocumentV2 = createLayoutDocument({}, null, "legacy");
+let layoutStorageFormat: "legacy-v1" | "v2" = "legacy-v1";
+let layoutWarnings: string[] = [];
 let settings: Settings = { ...DEFAULT_SETTINGS };
 let city: CityRenderer;
 let selectedId: string | null = null;
@@ -95,6 +110,7 @@ let qualityGovernor: AdaptiveQualityGovernor | null = null;
 let hiddenComponentCount = 0;
 let unknownProcessCount: number | null = 0;
 let inventoryWarnings: string[] = [];
+let latestRenderStats: CityRenderStats | null = null;
 
 const required = <T extends HTMLElement>(id: string): T => {
   const element = document.getElementById(id);
@@ -128,33 +144,6 @@ function parseSettings(raw: string | null): Settings {
   }
 }
 
-function parseLayout(raw: string | null): Record<string, BuildingLayout> {
-  try {
-    const value = JSON.parse(raw ?? "{}") as Record<
-      string,
-      Partial<BuildingLayout>
-    >;
-    const valid: Record<string, BuildingLayout> = {};
-    for (const [id, item] of Object.entries(value).slice(0, 5000)) {
-      if (
-        id.startsWith("app-") &&
-        [item.x, item.z, item.height, item.rotation, item.style].every(Number.isFinite) &&
-        typeof item.district === "string"
-      ) {
-        const form = buildingForm(id);
-        valid[id] = {
-          ...(item as BuildingLayout),
-          width: Number.isFinite(item.width) ? item.width! : form.width,
-          depth: Number.isFinite(item.depth) ? item.depth! : form.depth,
-        };
-      }
-    }
-    return valid;
-  } catch {
-    return {};
-  }
-}
-
 async function writePersistentState(key: "settings" | "layout", value: string): Promise<SaveResult> {
   return invoke<SaveResult>("save_persistent_state", { key, value });
 }
@@ -182,7 +171,23 @@ function saveSettings(): void {
 }
 
 function saveLayout(): void {
-  saveWithFallback("layout", JSON.stringify(layout));
+  const serialized = layoutStorageFormat === "v2"
+    ? serializeLayoutDocument(layoutDocument)
+    : JSON.stringify(layout);
+  saveWithFallback("layout", serialized);
+}
+
+function applyLoadedLayout(raw: string | null): void {
+  const parsed = parseLayoutDocument(raw);
+  layoutDocument = parsed.document;
+  layout = layoutDocument.legacyLayout;
+  layoutStorageFormat = parsed.source === "v2" ? "v2" : "legacy-v1";
+  layoutWarnings = parsed.warnings;
+  if (!raw?.trim()) {
+    const emptyPlan = generateOrganizedCity([]);
+    layoutDocument = createLayoutDocument(layout, emptyPlan, "organized");
+    layoutStorageFormat = "v2";
+  }
 }
 
 async function loadPersistentState(): Promise<string> {
@@ -197,25 +202,28 @@ async function loadPersistentState(): Promise<string> {
     });
   } catch (error) {
     settings = parseSettings(legacySettings);
-    layout = parseLayout(legacyLayout);
+    applyLoadedLayout(legacyLayout);
     return `SQLite persistence is unavailable; this session is using the local browser fallback. ${String(error)}`;
   }
 
   settings = parseSettings(persisted.settings);
-  layout = parseLayout(persisted.layout);
+  applyLoadedLayout(persisted.layout);
   try {
     await writePersistentState("settings", JSON.stringify(settings));
-    await writePersistentState("layout", JSON.stringify(layout));
     if (persisted.migrated) {
       localStorage.removeItem(SETTINGS_KEY);
       localStorage.removeItem(LAYOUT_KEY);
     }
   } catch (error) {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
-    localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout));
+    localStorage.setItem(
+      LAYOUT_KEY,
+      layoutStorageFormat === "v2" ? serializeLayoutDocument(layoutDocument) : JSON.stringify(layout),
+    );
     return `The local database was read, but its normalized state could not be saved. A browser fallback was retained. ${String(error)}`;
   }
 
+  if (layoutWarnings.length) return layoutWarnings.join(" ");
   if (persisted.recovered) {
     return persisted.recoveryArchive
       ? "Corrupt local data was quarantined and a fresh SQLite database was created."
@@ -224,6 +232,23 @@ async function loadPersistentState(): Promise<string> {
   return persisted.migrated
     ? "Local persistence was initialized in SQLite; any existing browser data was migrated once."
     : "";
+}
+
+function organizedBuildingLayout(plan: OrganizedCityPlan): Record<string, BuildingLayout> {
+  return Object.fromEntries(
+    Object.values(plan.buildings)
+      .filter((building) => !building.archived)
+      .map((building) => [building.appId, {
+        x: building.x,
+        z: building.z,
+        height: building.height,
+        width: building.width,
+        depth: building.depth,
+        rotation: building.rotation,
+        style: building.style,
+        district: building.district,
+      }]),
+  );
 }
 
 function privacyName(app: AppView, revealSelected = false): string {
@@ -347,13 +372,23 @@ function showNotice(message: string, kind: "info" | "warning" | "error" = "info"
   notice.toggleAttribute("hidden", !message);
 }
 
-async function exportLocalFile(kind: "backup" | "diagnostics"): Promise<void> {
+function currentLayoutPayload(): Record<string, BuildingLayout> | LayoutDocumentV2 {
+  return layoutStorageFormat === "v2" ? layoutDocument : layout;
+}
+
+async function writeLocalExport(kind: "backup" | "diagnostics"): Promise<ExportResult> {
   const content = kind === "backup"
-    ? { schemaVersion: 1, product: "AI City of My Computer", exportedAt: new Date().toISOString(), settings, layout }
+    ? {
+        schemaVersion: 2,
+        product: "AI City of My Computer",
+        exportedAt: new Date().toISOString(),
+        settings,
+        layout: currentLayoutPayload(),
+      }
     : {
         schemaVersion: 1,
         product: "AI City of My Computer",
-        version: "0.1.0",
+        version: "0.1.1",
         createdAt: new Date().toISOString(),
         platform: "Windows x64",
         inventory: {
@@ -369,17 +404,85 @@ async function exportLocalFile(kind: "backup" | "diagnostics"): Promise<void> {
           qualityManual: settings.qualityManual,
           reducedMotion: settings.reducedMotion,
           renderingPaused: paused,
+          cityLayoutEngine: layoutDocument.activeEngine,
+          renderMetrics: latestRenderStats,
         },
         privacy: "No application names, publishers, versions, process names, or paths are included.",
       };
+  return invoke<ExportResult>("export_local_file", {
+    kind,
+    content: kind === "backup" ? JSON.stringify(content) : JSON.stringify(content, null, 2),
+  });
+}
+
+async function exportLocalFile(kind: "backup" | "diagnostics"): Promise<void> {
   try {
-    const result = await invoke<ExportResult>("export_local_file", {
-      kind,
-      content: JSON.stringify(content, null, 2),
-    });
+    const result = await writeLocalExport(kind);
     showNotice(`${kind === "backup" ? "City backup" : "Diagnostic report"} saved locally: ${result.path}`);
   } catch (error) {
     showNotice(`Local export failed: ${String(error)}`, "error");
+  }
+}
+
+async function persistLayoutDocument(document: LayoutDocumentV2): Promise<void> {
+  const value = serializeLayoutDocument(document);
+  await writePersistentState("layout", value);
+  localStorage.removeItem(LAYOUT_KEY);
+  layoutDocument = document;
+  layout = document.legacyLayout;
+  layoutStorageFormat = "v2";
+}
+
+async function switchLayoutEngine(engine: CityLayoutEngine): Promise<void> {
+  if (engine === layoutDocument.activeEngine) return;
+  if (engine === "organized") {
+    await regenerateOrganizedCity();
+    return;
+  }
+  const next = createLayoutDocument(
+    layoutDocument.legacyLayout,
+    layoutDocument.organizedLayout,
+    engine,
+  );
+  try {
+    await persistLayoutDocument(next);
+    window.location.reload();
+  } catch (error) {
+    required<HTMLSelectElement>("layout-engine").value = layoutDocument.activeEngine;
+    showNotice(`The city layout mode could not be saved. The current city is unchanged. ${String(error)}`, "error");
+  }
+}
+
+async function regenerateOrganizedCity(): Promise<void> {
+  if (!apps.length) {
+    showNotice("Refresh the city before generating an organized layout.", "warning");
+    required<HTMLSelectElement>("layout-engine").value = layoutDocument.activeEngine;
+    return;
+  }
+  const confirmed = window.confirm(
+    "Regenerate Organized City will reposition application buildings. AI City will first export a local backup and will restore the legacy layout if generation or saving fails. Continue?",
+  );
+  if (!confirmed) {
+    required<HTMLSelectElement>("layout-engine").value = layoutDocument.activeEngine;
+    return;
+  }
+
+  const button = required<HTMLButtonElement>("regenerate-city");
+  button.disabled = true;
+  button.textContent = "GENERATING…";
+  try {
+    const backup = await writeLocalExport("backup");
+    const plan = generateOrganizedCity(apps, layoutDocument.organizedLayout ?? undefined);
+    const next = createLayoutDocument(layout, plan, "organized");
+    await persistLayoutDocument(next);
+    showNotice(`Backup saved to ${backup.path}. Organized city validated and saved.`);
+    window.location.reload();
+  } catch (error) {
+    required<HTMLSelectElement>("layout-engine").value = layoutDocument.activeEngine;
+    showNotice(`Organized city generation failed. The current layout was retained. ${String(error)}`, "error");
+  } finally {
+    button.disabled = false;
+    button.textContent = "REGENERATE ORGANIZED CITY";
   }
 }
 
@@ -406,15 +509,28 @@ async function refreshInventory(): Promise<void> {
     hiddenComponentCount = result.hiddenCount;
     inventoryWarnings = result.warnings;
     apps = result.apps.map((app) => ({ ...app, active: false, matchedProcessCount: 0 }));
-    if (ensureLayout(result.apps, layout)) saveLayout();
-    city.setApps(apps, layout);
+    if (layoutDocument.activeEngine === "organized") {
+      const previous = layoutDocument.organizedLayout ?? undefined;
+      const plan = generateOrganizedCity(result.apps, previous);
+      const changed = JSON.stringify(plan) !== JSON.stringify(previous);
+      layoutDocument = createLayoutDocument(layout, plan, "organized");
+      layoutStorageFormat = "v2";
+      city.setOrganizedPlan(plan);
+      city.setApps(apps, organizedBuildingLayout(plan));
+      if (changed) saveLayout();
+    } else {
+      if (ensureLayout(result.apps, layout)) saveLayout();
+      city.setApps(apps, layout);
+    }
     renderCategories();
     renderAppList();
     updateSummary();
     required("last-scan").textContent = formatTime(result.scannedAt);
     required("hidden-count").textContent = String(result.hiddenCount);
     showNotice(
-      result.warnings.length ? result.warnings.join(" ") : `${apps.length} applications mapped into the local city.`,
+      result.warnings.length
+        ? result.warnings.join(" ")
+        : `${apps.length} applications mapped into the ${layoutDocument.activeEngine} city.`,
       result.warnings.length ? "warning" : "info",
     );
     await refreshActivity();
@@ -492,6 +608,7 @@ function bindControls(): void {
   required<HTMLButtonElement>("open-help").addEventListener("click", openOnboarding);
   required<HTMLButtonElement>("backup-city").addEventListener("click", () => void exportLocalFile("backup"));
   required<HTMLButtonElement>("export-diagnostics").addEventListener("click", () => void exportLocalFile("diagnostics"));
+  required<HTMLButtonElement>("regenerate-city").addEventListener("click", () => void regenerateOrganizedCity());
   required<HTMLButtonElement>("finish-onboarding").addEventListener("click", () => {
     settings.onboarded = true;
     saveSettings();
@@ -508,6 +625,12 @@ function bindControls(): void {
     city.setQuality(settings.quality);
     saveSettings();
     updateQualitySource();
+  });
+
+  const layoutEngine = required<HTMLSelectElement>("layout-engine");
+  layoutEngine.value = layoutDocument.activeEngine;
+  layoutEngine.addEventListener("change", () => {
+    void switchLayoutEngine(layoutEngine.value as CityLayoutEngine);
   });
 
   const privacy = required<HTMLSelectElement>("privacy");
@@ -588,19 +711,25 @@ async function start(): Promise<void> {
       renderAppList();
       renderDetails();
     },
-    (fps) => {
-      required("fps").textContent = String(fps);
-      const adapted = qualityGovernor?.sample(fps, settings.quality);
+    (stats) => {
+      latestRenderStats = stats;
+      required("fps").textContent = String(stats.currentFps);
+      const adapted = qualityGovernor?.sample(stats.averageFps, settings.quality);
       if (adapted && adapted !== settings.quality) {
+        const previous = settings.quality;
         settings.quality = adapted;
         required<HTMLSelectElement>("quality").value = adapted;
         city.setQuality(adapted);
         saveSettings();
         updateQualitySource();
+        console.info(
+          `[AI City] Adaptive quality ${previous} -> ${adapted}; average ${stats.averageFps} FPS, ${stats.frameTimeMs} ms frame time.`,
+        );
         showNotice(`Adaptive performance changed graphics quality to ${adapted}.`);
       }
     },
     updateTourControl,
+    layoutDocument.activeEngine === "organized" ? layoutDocument.organizedLayout : null,
   );
   city.setQuality(settings.quality);
   city.setReducedMotion(settings.reducedMotion);

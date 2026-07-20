@@ -15,7 +15,7 @@
       <header class="topbar">
         <div class="brand" aria-label="AI City of My Computer">
           <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
-          <span><strong>AI CITY</strong><small>OF MY COMPUTER / 0.1</small></span>
+          <span><strong>AI CITY</strong><small>OF MY COMPUTER / 0.1.1</small></span>
         </div>
         <div class="system-strip" aria-label="Live city status">
           <span><b id="app-count">0</b> BUILDINGS</span>
@@ -55,6 +55,14 @@
         <section class="rail-section settings-section">
           <p class="eyebrow">LOCAL SETTINGS</p>
           <label>
+            <span>City layout</span>
+            <select id="layout-engine">
+              <option value="legacy">Legacy v0.1.0</option>
+              <option value="organized">Organized grid</option>
+            </select>
+            <small>Switching renderers reloads the local city.</small>
+          </label>
+          <label>
             <span>Graphics quality</span>
             <select id="quality">
               <option value="eco">Eco</option>
@@ -77,6 +85,7 @@
           </label>
           <button id="camera-mode" class="secondary-action" type="button" aria-pressed="false">WALK CITY</button>
           <button id="tour-mode" class="secondary-action" type="button" aria-pressed="false">START CITY TOUR</button>
+          <button id="regenerate-city" class="secondary-action" type="button">REGENERATE ORGANIZED CITY</button>
           <div class="data-actions" aria-label="Local data tools">
             <button id="backup-city" class="text-action" type="button">BACKUP CITY</button>
             <button id="export-diagnostics" class="text-action" type="button">EXPORT DIAGNOSTICS</button>
@@ -147,6 +156,7 @@
         <li>Processes without reliable identity evidence always remain Unknown.</li>
       </ul>
       <p>No cloud AI, login, telemetry, analytics, or remote database is used.</p>
+      <p><strong>Version 0.1.1</strong> · Organized City Update · Published by Samay · unsigned build</p>
       <button id="finish-onboarding" class="primary-action" type="button">ENTER MY CITY</button>
     </dialog>
   </body>
