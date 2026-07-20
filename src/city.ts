@@ -10,6 +10,7 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { MeshBuilder } from "@babylonjs/core/Meshes/meshBuilder";
 import { Scene } from "@babylonjs/core/scene";
 import { districtRoads, type BuildingLayout } from "./layout";
+import { LANDMARKS } from "./landmarks";
 import { cinematicPose } from "./navigation";
 
 export type QualityMode = "eco" | "balanced" | "high";
@@ -92,6 +93,7 @@ export class CityRenderer {
     this.glow.intensity = 0.65;
     this.createGround();
     this.createCore();
+    this.createLandmarks();
 
     this.scene.onPointerObservable.add((event) => {
       if (event.type !== PointerEventTypes.POINTERPICK) return;
@@ -261,6 +263,71 @@ export class CityRenderer {
     material.emissiveColor = Color3.FromHexString("#05728d");
     material.specularColor = Color3.FromHexString("#42e8ff");
     core.material = material;
+  }
+
+  private createLandmarks(): void {
+    const arena = LANDMARKS.find((item) => item.kind === "arena")!;
+    const arenaMaterial = new StandardMaterial("neon-arena-material", this.scene);
+    arenaMaterial.diffuseColor = Color3.FromHexString("#23051f");
+    arenaMaterial.emissiveColor = Color3.FromHexString("#d916b5");
+    arenaMaterial.specularColor = Color3.FromHexString("#ff8bea");
+    const arenaBase = MeshBuilder.CreateCylinder(
+      arena.id,
+      { height: 1, diameter: 19, tessellation: 12 },
+      this.scene,
+    );
+    arenaBase.position.set(arena.x, 0.5, arena.z);
+    arenaBase.material = arenaMaterial;
+    arenaBase.checkCollisions = true;
+    for (const [index, [x, z]] of [[-6, -6], [6, -6], [-6, 6], [6, 6]].entries()) {
+      const pylon = MeshBuilder.CreateCylinder(
+        `${arena.id}-pylon-${index}`,
+        { height: 13, diameterTop: 0.7, diameterBottom: 1.6, tessellation: 6 },
+        this.scene,
+      );
+      pylon.position.set(arena.x + x, 7, arena.z + z);
+      pylon.material = arenaMaterial;
+      pylon.checkCollisions = true;
+    }
+    const halo = MeshBuilder.CreateTorus(
+      `${arena.id}-halo`,
+      { diameter: 17, thickness: 0.65, tessellation: 24 },
+      this.scene,
+    );
+    halo.position.set(arena.x, 14, arena.z);
+    halo.material = arenaMaterial;
+
+    const spire = LANDMARKS.find((item) => item.kind === "spire")!;
+    const spireMaterial = new StandardMaterial("code-spire-material", this.scene);
+    spireMaterial.diffuseColor = Color3.FromHexString("#041d29");
+    spireMaterial.emissiveColor = Color3.FromHexString("#08a8c9");
+    spireMaterial.specularColor = Color3.FromHexString("#8cf1ff");
+    const spireBase = MeshBuilder.CreateBox(
+      spire.id,
+      { width: 16, height: 1, depth: 16 },
+      this.scene,
+    );
+    spireBase.position.set(spire.x, 0.5, spire.z);
+    spireBase.material = spireMaterial;
+    spireBase.checkCollisions = true;
+    for (let level = 0; level < 5; level += 1) {
+      const block = MeshBuilder.CreateBox(
+        `${spire.id}-level-${level}`,
+        { width: 10 - level, height: 3, depth: 10 - level },
+        this.scene,
+      );
+      block.position.set(spire.x + (level % 2 ? 0.8 : -0.8), 2.5 + level * 3, spire.z);
+      block.rotation.y = level * 0.22;
+      block.material = spireMaterial;
+      block.checkCollisions = true;
+    }
+    const antenna = MeshBuilder.CreateCylinder(
+      `${spire.id}-antenna`,
+      { height: 8, diameterTop: 0.2, diameterBottom: 1.2, tessellation: 6 },
+      this.scene,
+    );
+    antenna.position.set(spire.x, 19, spire.z);
+    antenna.material = spireMaterial;
   }
 
   private createBuilding(app: CityApp, layout: BuildingLayout): Mesh {
