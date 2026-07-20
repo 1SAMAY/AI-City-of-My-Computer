@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "product": "AI City of My Computer",
+  "version": "0.1.1",
+  "createdAt": "2026-07-20T18:10:05.921Z",
+  "platform": "Windows x64",
+  "inventory": {
+    "visibleApplications": 86,
+    "activeApplications": 14,
+    "hiddenComponents": 380,
+    "unknownProcesses": 247,
+    "warnings": []
+  },
+  "hardware": {
+    "totalMemoryMb": 15636,
+    "logicalCpus": 12,
+    "physicalCores": 6,
+    "suggestedQuality": "balanced",
+    "reason": "At least 8 GB RAM and 4 logical processors; GPU memory is unknown"
+  },
+  "runtime": {
+    "quality": "high",
+    "qualityManual": true,
+    "reducedMotion": false,
+    "renderingPaused": false,
+    "cityLayoutEngine": "organized",
+    "renderMetrics": {
+      "currentFps": 139,
+      "averageFps": 144,
+      "frameTimeMs": 1.83,
+      "drawCalls": 93,
+      "activeMeshes": 44,
+      "activeLights": 10,
+      "triangles": 210892,
+      "memoryMb": 24.6,
+      "cityObjectCount": 9027
+    }
+  },
+  "privacy": "No application names, publishers, versions, process names, or paths are included."
+}
