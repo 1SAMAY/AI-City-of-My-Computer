@@ -286,6 +286,12 @@ function showNotice(message: string, kind: "info" | "warning" | "error" = "info"
   notice.toggleAttribute("hidden", !message);
 }
 
+function updateTourControl(active: boolean): void {
+  const button = required<HTMLButtonElement>("tour-mode");
+  button.textContent = active ? "STOP CITY TOUR" : "START CITY TOUR";
+  button.setAttribute("aria-pressed", String(active));
+}
+
 async function refreshInventory(): Promise<void> {
   if (inventoryBusy) return;
   inventoryBusy = true;
@@ -395,11 +401,14 @@ function bindControls(): void {
     renderDetails();
   });
 
+  const tourButton = required<HTMLButtonElement>("tour-mode");
   const motion = required<HTMLInputElement>("reduced-motion");
   motion.checked = settings.reducedMotion;
+  tourButton.disabled = settings.reducedMotion;
   motion.addEventListener("change", () => {
     settings.reducedMotion = motion.checked;
     city.setReducedMotion(settings.reducedMotion);
+    tourButton.disabled = settings.reducedMotion;
     saveSettings();
   });
 
@@ -417,6 +426,16 @@ function bindControls(): void {
   };
   cameraButton.addEventListener("click", () => setCameraMode(cameraMode === "walk" ? "fly" : "walk"));
   setCameraMode("fly");
+
+  tourButton.addEventListener("click", () => {
+    if (tourButton.getAttribute("aria-pressed") === "true") {
+      city.stopTour();
+      return;
+    }
+    if (cameraMode === "walk") setCameraMode("fly");
+    if (!city.startTour()) showNotice("City tour is disabled while Reduced motion is enabled.");
+  });
+  updateTourControl(false);
 
   document.addEventListener("keydown", (event) => {
     if (event.key !== "Escape") return;
@@ -438,6 +457,7 @@ async function start(): Promise<void> {
     (fps) => {
       required("fps").textContent = String(fps);
     },
+    updateTourControl,
   );
   city.setQuality(settings.quality);
   city.setReducedMotion(settings.reducedMotion);

@@ -16,6 +16,8 @@ Select **Walk City** to enter first-person mode. Use `W`, `A`, `S`, and `D` to w
 
 Walk mode does not add camera bobbing or transition animation. It therefore remains available when Reduced motion is enabled.
 
+Select **Start City Tour** for a local cinematic orbit around the city. Select **Stop City Tour**, press any key, click or drag in the city, use the pointer wheel, select a building, or enter another camera mode to take control immediately. The tour button is disabled when Reduced motion is enabled, and enabling Reduced motion stops an active tour.
+
 ## Find applications
 
 - **Search applications** filters the left list by its visible label.

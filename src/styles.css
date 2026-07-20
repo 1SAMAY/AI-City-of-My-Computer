@@ -367,6 +367,11 @@ input[type="checkbox"]:checked::after {
   background: var(--magenta);
 }
 
+.secondary-action:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
 .app-index {
   display: flex;
   flex: 1;
