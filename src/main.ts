@@ -4,6 +4,7 @@ import { ActivityUpdate, applyActivity } from "./activity";
 import { CameraMode, CityRenderer, QualityMode } from "./city";
 import { BuildingLayout, buildingForm, ensureLayout } from "./layout";
 import { initialQuality } from "./quality";
+import { AdaptiveQualityGovernor } from "./performance";
 import "./styles.css";
 
 interface AppInfo {
@@ -83,6 +84,7 @@ let inventoryBusy = false;
 let monitoringFailed = false;
 let cameraMode: CameraMode = "fly";
 let hardwareProfile: HardwareProfile | null = null;
+let qualityGovernor: AdaptiveQualityGovernor | null = null;
 
 const required = <T extends HTMLElement>(id: string): T => {
   const element = document.getElementById(id);
@@ -437,6 +439,7 @@ function bindControls(): void {
   quality.addEventListener("change", () => {
     settings.quality = quality.value as QualityMode;
     settings.qualityManual = true;
+    qualityGovernor = null;
     city.setQuality(settings.quality);
     saveSettings();
     updateQualitySource();
@@ -497,6 +500,9 @@ function bindControls(): void {
 async function start(): Promise<void> {
   const persistenceNotice = await loadPersistentState();
   await applyHardwareQuality();
+  if (!settings.qualityManual) {
+    qualityGovernor = new AdaptiveQualityGovernor(hardwareProfile?.suggestedQuality ?? settings.quality);
+  }
   const canvas = required<HTMLCanvasElement>("city-canvas");
   city = new CityRenderer(
     canvas,
@@ -507,6 +513,15 @@ async function start(): Promise<void> {
     },
     (fps) => {
       required("fps").textContent = String(fps);
+      const adapted = qualityGovernor?.sample(fps, settings.quality);
+      if (adapted && adapted !== settings.quality) {
+        settings.quality = adapted;
+        required<HTMLSelectElement>("quality").value = adapted;
+        city.setQuality(adapted);
+        saveSettings();
+        updateQualitySource();
+        showNotice(`Adaptive performance changed graphics quality to ${adapted}.`);
+      }
     },
     updateTourControl,
   );

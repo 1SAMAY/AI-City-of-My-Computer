@@ -14,7 +14,7 @@ This roadmap continues from the verified vertical slice already shipped. A day i
 | 8 | Cinematic camera | A cancellable local tour works without overriding user control or causing motion when reduced motion is enabled | Complete (2026-07-20) |
 | 9 | Premium Gaming and Development landmarks | Original procedural landmarks are distinct, readable, and use no copied artwork | Complete (2026-07-20) |
 | 10 | Hardware probe and automatic initial quality | A local hardware capability result selects a safe initial mode and always allows manual override | Complete (2026-07-20) |
-| 11 | Adaptive performance governor | Sustained frame-time pressure downgrades gradually; stable recovery avoids rapid oscillation | Pending |
+| 11 | Adaptive performance governor | Sustained frame-time pressure downgrades gradually; stable recovery avoids rapid oscillation | Complete (2026-07-20) |
 | 12 | UI, onboarding, keyboard, and accessibility | Main workflow is keyboard usable, labels are readable, onboarding explains privacy and controls | Pending |
 | 13 | Diagnostics, backup/export, and offline security audit | Bounded local diagnostics and backup/export work; runtime network and write boundaries are re-audited | Pending |
 | 14 | Performance, soak, clean-machine, installer, and portable QA | Available hardware results are recorded honestly; long-run and clean-machine findings are documented | Pending |

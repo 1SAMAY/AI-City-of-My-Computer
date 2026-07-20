@@ -24,6 +24,7 @@ Development now follows the gated [15-day completion roadmap](ROADMAP.md). Curre
 - Provides a deterministic 30-second local cinematic orbit that can be stopped explicitly and cancels immediately on keyboard, pointer, wheel, selection, or camera-mode input. The tour is disabled while Reduced motion is enabled.
 - Adds two original premium procedural landmarks: the magenta Neon Arena for Gaming and the cyan stacked Code Spire for Development. They use only Babylon primitives and locally defined materials—no copied artwork or external asset.
 - Probes total RAM and processor counts locally at startup. A first-run automatic setting conservatively selects Eco below 8 GB RAM or 4 logical processors and Balanced otherwise; High is never selected without GPU evidence. Any saved or newly selected manual mode always wins.
+- While quality remains automatic, sustained performance below 45 FPS lowers one mode after eight samples. Recovery requires 30 healthy samples, changes only one step at a time, and never exceeds the hardware recommendation. Manual quality choices disable adaptation.
 - Stops the Babylon.js render loop when the window is minimized and reduces activity sampling from 5 seconds to 30 seconds.
 - Works offline after installation and reads system inventory without modifying applications or the registry.
 

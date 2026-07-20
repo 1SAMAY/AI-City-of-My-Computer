@@ -44,7 +44,9 @@ If activity monitoring fails, AI City removes stale active highlights and proces
 
 On a new profile, AI City reads total RAM and processor counts locally and selects a conservative initial mode: Eco below 8 GB RAM or 4 logical processors, otherwise Balanced. It does not automatically select High because the current probe does not claim to know GPU memory or performance.
 
-Selecting Eco, Balanced, or High creates a manual override that is saved and always wins over the startup recommendation. Existing saved quality choices are treated as manual. Continuous frame-time adaptation remains a later milestone.
+While the initial quality remains automatic, AI City lowers quality by one step after eight consecutive samples below 45 FPS. It restores one step only after 30 consecutive samples at 55 FPS or higher and never rises above the hardware recommendation. A 15-sample cooldown after each change prevents rapid oscillation.
+
+Selecting Eco, Balanced, or High creates a manual override that is saved and disables automatic adaptation. Existing saved quality choices are treated as manual.
 
 ## Privacy modes
 
