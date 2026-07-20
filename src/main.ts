@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { ActivityUpdate, applyActivity } from "./activity";
-import { CityRenderer, QualityMode } from "./city";
+import { CameraMode, CityRenderer, QualityMode } from "./city";
 import { BuildingLayout, buildingForm, ensureLayout } from "./layout";
 import "./styles.css";
 
@@ -70,6 +70,7 @@ let paused = false;
 let sampleInFlight = false;
 let inventoryBusy = false;
 let monitoringFailed = false;
+let cameraMode: CameraMode = "fly";
 
 const required = <T extends HTMLElement>(id: string): T => {
   const element = document.getElementById(id);
@@ -402,8 +403,25 @@ function bindControls(): void {
     saveSettings();
   });
 
+  const cameraButton = required<HTMLButtonElement>("camera-mode");
+  const setCameraMode = (mode: CameraMode) => {
+    cameraMode = mode;
+    city.setCameraMode(mode);
+    const walking = mode === "walk";
+    cameraButton.textContent = walking ? "EXIT WALK MODE" : "WALK CITY";
+    cameraButton.dataset.mode = mode;
+    cameraButton.setAttribute("aria-pressed", String(walking));
+    required("navigation-hint").textContent = walking
+      ? "WASD WALK · DRAG LOOK · ESC EXIT WALK"
+      : "WASD MOVE · DRAG LOOK · CLICK INSPECT · ESC CLOSE";
+  };
+  cameraButton.addEventListener("click", () => setCameraMode(cameraMode === "walk" ? "fly" : "walk"));
+  setCameraMode("fly");
+
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") city.select(null);
+    if (event.key !== "Escape") return;
+    if (cameraMode === "walk") setCameraMode("fly");
+    else city.select(null);
   });
 }
 
