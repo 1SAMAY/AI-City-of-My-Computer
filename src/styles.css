@@ -487,6 +487,13 @@ input[type="checkbox"]:checked::after {
   height: 30px;
 }
 
+.settings-section small {
+  display: block;
+  margin-top: 4px;
+  color: #58778c;
+  font: 8px/1.35 "Cascadia Mono", Consolas, monospace;
+}
+
 .viewport {
   position: relative;
   grid-column: 2;

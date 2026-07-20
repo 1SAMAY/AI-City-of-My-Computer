@@ -3,6 +3,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { ActivityUpdate, applyActivity } from "./activity";
 import { CameraMode, CityRenderer, QualityMode } from "./city";
 import { BuildingLayout, buildingForm, ensureLayout } from "./layout";
+import { initialQuality } from "./quality";
 import "./styles.css";
 
 interface AppInfo {
@@ -33,6 +34,14 @@ interface ActivityResult {
   sampledAt: number;
 }
 
+interface HardwareProfile {
+  totalMemoryMb: number;
+  logicalCpus: number;
+  physicalCores: number | null;
+  suggestedQuality: QualityMode;
+  reason: string;
+}
+
 interface PersistentState {
   settings: string | null;
   layout: string | null;
@@ -51,6 +60,7 @@ type PrivacyMode = "full" | "selected" | "generic";
 interface Settings {
   privacy: PrivacyMode;
   quality: QualityMode;
+  qualityManual: boolean;
   reducedMotion: boolean;
 }
 
@@ -59,6 +69,7 @@ const LAYOUT_KEY = "ai-city-layout-v1";
 const DEFAULT_SETTINGS: Settings = {
   privacy: "full",
   quality: "balanced",
+  qualityManual: false,
   reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
 };
 let apps: AppView[] = [];
@@ -71,6 +82,7 @@ let sampleInFlight = false;
 let inventoryBusy = false;
 let monitoringFailed = false;
 let cameraMode: CameraMode = "fly";
+let hardwareProfile: HardwareProfile | null = null;
 
 const required = <T extends HTMLElement>(id: string): T => {
   const element = document.getElementById(id);
@@ -81,13 +93,18 @@ const required = <T extends HTMLElement>(id: string): T => {
 function parseSettings(raw: string | null): Settings {
   try {
     const value = JSON.parse(raw ?? "null") as Partial<Settings> | null;
+    const validQuality = ["eco", "balanced", "high"].includes(value?.quality ?? "");
     return {
       privacy: ["full", "selected", "generic"].includes(value?.privacy ?? "")
         ? (value?.privacy as PrivacyMode)
         : DEFAULT_SETTINGS.privacy,
-      quality: ["eco", "balanced", "high"].includes(value?.quality ?? "")
+      quality: validQuality
         ? (value?.quality as QualityMode)
         : DEFAULT_SETTINGS.quality,
+      qualityManual:
+        typeof value?.qualityManual === "boolean"
+          ? value.qualityManual
+          : Boolean(value && validQuality),
       reducedMotion:
         typeof value?.reducedMotion === "boolean"
           ? value.reducedMotion
@@ -205,6 +222,37 @@ function privacyName(app: AppView, revealSelected = false): string {
 
 function formatTime(seconds: number): string {
   return new Date(seconds * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+}
+
+function updateQualitySource(): void {
+  const label = required("quality-source");
+  if (!hardwareProfile) {
+    label.textContent = "Hardware probe unavailable · current setting retained";
+    return;
+  }
+  const memoryGb = Math.round(hardwareProfile.totalMemoryMb / 1024);
+  label.textContent = settings.qualityManual
+    ? `Manual override · auto suggested ${hardwareProfile.suggestedQuality}`
+    : `Automatic ${settings.quality} · ${memoryGb} GB · ${hardwareProfile.logicalCpus} logical CPUs`;
+  label.title = hardwareProfile.reason;
+}
+
+async function applyHardwareQuality(): Promise<void> {
+  try {
+    hardwareProfile = await invoke<HardwareProfile>("probe_hardware");
+    const selected = initialQuality(
+      settings.quality,
+      settings.qualityManual,
+      hardwareProfile.suggestedQuality,
+    );
+    if (selected !== settings.quality) {
+      settings.quality = selected;
+      saveSettings();
+    }
+  } catch {
+    hardwareProfile = null;
+  }
+  updateQualitySource();
 }
 
 function renderCategories(): void {
@@ -388,8 +436,10 @@ function bindControls(): void {
   quality.value = settings.quality;
   quality.addEventListener("change", () => {
     settings.quality = quality.value as QualityMode;
+    settings.qualityManual = true;
     city.setQuality(settings.quality);
     saveSettings();
+    updateQualitySource();
   });
 
   const privacy = required<HTMLSelectElement>("privacy");
@@ -446,6 +496,7 @@ function bindControls(): void {
 
 async function start(): Promise<void> {
   const persistenceNotice = await loadPersistentState();
+  await applyHardwareQuality();
   const canvas = required<HTMLCanvasElement>("city-canvas");
   city = new CityRenderer(
     canvas,
