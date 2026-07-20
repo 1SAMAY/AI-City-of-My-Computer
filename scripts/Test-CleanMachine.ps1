@@ -22,7 +22,9 @@ $result = [pscustomobject]@{
     ManualChecksRequired = @(
         "Install and launch without Node.js or Rust installed",
         "Launch portable executable without installation",
-        "Confirm inventory, activity, cameras, onboarding, backup, and diagnostics",
+        "Confirm Win32 and packaged inventory plus reliable-only activity matching",
+        "Confirm organized layout, legacy fallback, cameras, search, filters, privacy, quality, backup, and diagnostics",
+        "Confirm minimize stops rendering and restore resumes normally",
         "Disconnect networking and repeat launch",
         "Uninstall and confirm only AI City files are removed"
     )
