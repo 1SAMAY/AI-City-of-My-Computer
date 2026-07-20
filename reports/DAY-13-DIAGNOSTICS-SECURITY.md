@@ -15,8 +15,11 @@ Status: **Complete — 2026-07-20**
 
 - Runtime source scan found no `fetch`, `XMLHttpRequest`, WebSocket, beacon, telemetry, or analytics implementation.
 - The production CSP allows only bundled self-resources plus Tauri IPC/asset protocols; it declares no internet origin.
+- Windows bundling explicitly sets WebView2 installation mode to `skip`; the installer cannot download the runtime.
 - Tauri capabilities remain `core:default`; no shell, network, dialog, or broad filesystem plugin permission is enabled.
 - Native writes remain limited to the application SQLite database, corruption archives beside it, and the new user-triggered `exports` subfolder.
 - Inventory and activity code remain read-only. No registry, package, application, or process mutation path exists.
+
+The generated Babylon.js dependency chunks contain upstream CDN fallback URL constants for optional texture decoders. AI City loads no external textures and never invokes those loaders. The production CSP blocks their external script/connect origins, and the packaged-process observation recorded zero TCP connections. This is a dependency string, not an AI City runtime service or download.
 
 Dependency registry URLs in lockfiles and the localhost development URL are build-time metadata, not runtime services.

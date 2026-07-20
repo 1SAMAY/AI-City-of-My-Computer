@@ -87,3 +87,5 @@ When minimized, AI City stops 3D rendering and changes activity monitoring from 
 AI City stores settings and archived building positions in `%APPDATA%\com.samay.aicity\ai-city.db`. The first launch after upgrading from the initial checkpoint migrates existing browser-local data once. No database service, account, or internet connection is required.
 
 Choose **Backup City** to save a JSON copy of settings and the complete active/archived building layout. Choose **Export Diagnostics** to save a bounded report containing counts, hardware summary, graphics state, and warnings—but no application names, publishers, versions, process names, or paths. Both files are written only after you request them, under `%APPDATA%\com.samay.aicity\exports`, and the saved path is shown in the city notice.
+
+Version 0.1 does not include an in-app restore/import control. Keep backup JSON files as a separate safety copy for inspection or a future compatible restore tool; do not replace or edit `ai-city.db` while AI City is running.

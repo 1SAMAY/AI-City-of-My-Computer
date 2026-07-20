@@ -1,0 +1,31 @@
+param(
+    [string]$ReleaseDirectory,
+    [string]$OutputPath
+)
+
+$ErrorActionPreference = "Stop"
+if (-not $ReleaseDirectory) { $ReleaseDirectory = Join-Path $PSScriptRoot "..\releases" }
+if (-not $OutputPath) { $OutputPath = Join-Path $PSScriptRoot "..\reports\clean-machine-result.json" }
+if (-not [Environment]::Is64BitOperatingSystem) { throw "AI City requires 64-bit Windows." }
+$build = [Environment]::OSVersion.Version.Build
+$target = if ($build -ge 22000) { "Windows 11" } elseif ($build -ge 10240) { "Windows 10" } else { throw "Unsupported Windows build: $build" }
+$releaseResult = & (Join-Path $PSScriptRoot "Test-Release.ps1") -ReleaseDirectory $ReleaseDirectory
+
+$result = [pscustomobject]@{
+    TestedAt = (Get-Date).ToUniversalTime().ToString("o")
+    Target = $target
+    Build = $build
+    Architecture = "x64"
+    ReleaseIntegrity = $releaseResult.Result
+    InstallerSignature = $releaseResult.InstallerSignature
+    PortableSignature = $releaseResult.PortableSignature
+    ManualChecksRequired = @(
+        "Install and launch without Node.js or Rust installed",
+        "Launch portable executable without installation",
+        "Confirm inventory, activity, cameras, onboarding, backup, and diagnostics",
+        "Disconnect networking and repeat launch",
+        "Uninstall and confirm only AI City files are removed"
+    )
+}
+$result | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $OutputPath -Encoding utf8
+$result

@@ -31,6 +31,11 @@
     "targets": ["nsis"],
     "publisher": "Samay",
     "shortDescription": "A private, offline city built from your Windows applications.",
+    "windows": {
+      "webviewInstallMode": {
+        "type": "skip"
+      }
+    },
     "icon": [
       "icons/icon.ico"
     ]

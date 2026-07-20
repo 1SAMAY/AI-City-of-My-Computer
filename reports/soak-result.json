@@ -1,0 +1,9 @@
+﻿{
+    "TestedAt":  "2026-07-20T14:42:36.8360647Z",
+    "DurationMinutes":  30,
+    "Samples":  180,
+    "Result":  "PASS",
+    "InitialWorkingSetMb":  44.6,
+    "FinalWorkingSetMb":  12.2,
+    "MaximumWorkingSetMb":  44.7
+}

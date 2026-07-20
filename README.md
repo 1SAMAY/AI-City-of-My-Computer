@@ -2,9 +2,9 @@
 
 AI City turns installed Windows applications into a private, interactive cyberpunk city. Version 0.1 uses transparent rule-based classification and activity matching—no machine learning, cloud APIs, login, telemetry, analytics, or remote database.
 
-This repository currently contains the first verified vertical slice, not the entire long-term product vision.
+This repository contains the complete version 0.1 scope. The broader product vision remains incremental; later versions may add richer districts, cameras, landmarks, and performance controls without weakening the offline or identity-safety rules.
 
-Development now follows the gated [15-day completion roadmap](ROADMAP.md). Current daily evidence is recorded in [reports/DAY-10-HARDWARE-QUALITY.md](reports/DAY-10-HARDWARE-QUALITY.md).
+Development follows the gated [15-day completion roadmap](ROADMAP.md). Build instructions are in [BUILD.md](BUILD.md), and honest verification results are in [TEST-REPORT.md](TEST-REPORT.md).
 
 ## What works now
 
@@ -36,7 +36,11 @@ Development now follows the gated [15-day completion roadmap](ROADMAP.md). Curre
 - WebView2 Runtime (included with current Windows 10/11 installations and managed by Windows)
 - A GPU capable of WebGL 2 is recommended
 
-The installer is unsigned. Windows may display a SmartScreen warning until a valid code-signing certificate is provided.
+The installer is unsigned. Windows may display a SmartScreen warning until a valid code-signing certificate is provided. The installer never downloads WebView2; if it is missing or damaged, install or repair it separately before using AI City offline.
+
+## Version 0.1 deliverables
+
+The `releases` folder contains the unsigned x64 NSIS installer, portable ZIP, and SHA-256 checksums. The portable ZIP includes the optimized executable plus this README, build instructions, release notes, test report, third-party notices, and user guide. See [RELEASE_NOTES.md](RELEASE_NOTES.md) for the release summary.
 
 ## Run from source
 
@@ -96,7 +100,10 @@ src-tauri/src/          Rust inventory and process matching
 src-tauri/icons/        Original AI City icon sources
 reports/                Verified checkpoint report and UI evidence
 releases/               Installer, portable ZIP, and checksums
+scripts/                Release integrity, clean-machine, and soak checks
+BUILD.md                 Reproducible Windows build instructions
 ROADMAP.md               Gated 15-day completion plan
+TEST-REPORT.md           Honest test, performance, and limitation report
 USER_GUIDE.md           End-user controls and privacy behavior
 ```
 
