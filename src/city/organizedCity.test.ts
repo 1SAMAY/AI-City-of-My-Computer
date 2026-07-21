@@ -80,6 +80,18 @@ check(
   "migration should preserve the logical plot identity when possible",
 );
 check(
+  separated.plots.every((plot) => !separated.streetlights.some((light) =>
+    Math.abs(light.position.x - plot.position.x) * 2 < plot.width
+      && Math.abs(light.position.z - plot.position.z) * 2 < plot.depth)),
+  "streetlights must remain outside every separated plot",
+);
+const invalidGeometry = structuredClone(separated);
+invalidGeometry.plots.find((plot) => plot.allowedBuildingTypes.includes("application"))!.width = 0;
+check(
+  validateOrganizedCity(invalidGeometry).some((error) => error.includes("invalid plot geometry")),
+  "zero-sized plot geometry must be rejected",
+);
+check(
   separated.buildings[sampleApps[0].id].depth
     <= separated.plots.find((plot) => plot.plotId === separated.buildings[sampleApps[0].id].plotId)!.depth,
   "migration must recompute geometry to fit its square plot",

@@ -5,6 +5,11 @@ import { CameraMode, CityRenderer, QualityMode, type CityRenderStats } from "./c
 import { BuildingLayout, ensureLayout } from "./layout";
 import { initialQuality } from "./quality";
 import { AdaptiveQualityGovernor } from "./performance";
+import {
+  detectDisplayRefreshRate,
+  type FrameRateMode,
+  type RenderScaleMode,
+} from "./renderSettings";
 import { shortcutAction } from "./shortcuts";
 import {
   createLayoutDocument,
@@ -82,6 +87,8 @@ interface Settings {
   qualityManual: boolean;
   reducedMotion: boolean;
   onboarded: boolean;
+  renderScale: RenderScaleMode;
+  frameRate: FrameRateMode;
 }
 
 const SETTINGS_KEY = "ai-city-settings-v1";
@@ -92,6 +99,8 @@ const DEFAULT_SETTINGS: Settings = {
   qualityManual: false,
   reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
   onboarded: false,
+  renderScale: "auto",
+  frameRate: "display",
 };
 let apps: AppView[] = [];
 let layout: Record<string, BuildingLayout> = {};
@@ -123,6 +132,10 @@ function parseSettings(raw: string | null): Settings {
   try {
     const value = JSON.parse(raw ?? "null") as Partial<Settings> | null;
     const validQuality = ["eco", "balanced", "high"].includes(value?.quality ?? "");
+    const validRenderScale = ["auto", "50", "67", "75", "85", "100", "native"]
+      .includes(value?.renderScale ?? "");
+    const validFrameRate = ["30", "60", "90", "120", "144", "165", "240", "display", "unlimited"]
+      .includes(value?.frameRate ?? "");
     return {
       privacy: ["full", "selected", "generic"].includes(value?.privacy ?? "")
         ? (value?.privacy as PrivacyMode)
@@ -139,6 +152,8 @@ function parseSettings(raw: string | null): Settings {
           ? value.reducedMotion
           : DEFAULT_SETTINGS.reducedMotion,
       onboarded: value?.onboarded === true,
+      renderScale: validRenderScale ? value!.renderScale as RenderScaleMode : DEFAULT_SETTINGS.renderScale,
+      frameRate: validFrameRate ? value!.frameRate as FrameRateMode : DEFAULT_SETTINGS.frameRate,
     };
   } catch {
     return { ...DEFAULT_SETTINGS };
@@ -655,6 +670,28 @@ function bindControls(): void {
     updateQualitySource();
   });
 
+  const renderScale = required<HTMLSelectElement>("render-scale");
+  renderScale.value = settings.renderScale;
+  renderScale.addEventListener("change", () => {
+    settings.renderScale = renderScale.value as RenderScaleMode;
+    city.setRenderScale(settings.renderScale);
+    qualityGovernor = settings.renderScale === "auto" || settings.qualityManual
+      ? null
+      : new AdaptiveQualityGovernor(hardwareProfile?.suggestedQuality ?? settings.quality);
+    saveSettings();
+  });
+
+  const frameRate = required<HTMLSelectElement>("frame-rate");
+  frameRate.value = settings.frameRate;
+  frameRate.addEventListener("change", () => {
+    settings.frameRate = frameRate.value as FrameRateMode;
+    city.setFrameRate(settings.frameRate);
+    saveSettings();
+    if (settings.frameRate === "unlimited") {
+      showNotice("Unlimited mode can increase heat and power use; WebView rendering may still follow display refresh.", "warning");
+    }
+  });
+
   const layoutEngine = required<HTMLSelectElement>("layout-engine");
   layoutEngine.value = layoutDocument.activeEngine;
   layoutEngine.addEventListener("change", () => {
@@ -728,9 +765,10 @@ function bindControls(): void {
 async function start(): Promise<void> {
   const persistenceNotice = await loadPersistentState();
   await applyHardwareQuality();
-  if (!settings.qualityManual) {
+  if (!settings.qualityManual && settings.renderScale !== "auto") {
     qualityGovernor = new AdaptiveQualityGovernor(hardwareProfile?.suggestedQuality ?? settings.quality);
   }
+  const displayRefreshRate = await detectDisplayRefreshRate();
   const canvas = required<HTMLCanvasElement>("city-canvas");
   city = new CityRenderer(
     canvas,
@@ -742,7 +780,11 @@ async function start(): Promise<void> {
     (stats) => {
       latestRenderStats = stats;
       required("fps").textContent = String(stats.currentFps);
-      const adapted = qualityGovernor?.sample(stats.averageFps, settings.quality);
+      const renderScaleAdapted = city.adaptRenderScale(stats.averageFps);
+      if (renderScaleAdapted) {
+        showNotice(`Auto render scale adjusted for sustained ${stats.averageFps} FPS performance.`);
+      }
+      const adapted = renderScaleAdapted ? null : qualityGovernor?.sample(stats.averageFps, settings.quality);
       if (adapted && adapted !== settings.quality) {
         const previous = settings.quality;
         settings.quality = adapted;
@@ -762,8 +804,11 @@ async function start(): Promise<void> {
       : layoutDocument.activeEngine === "organized"
         ? layoutDocument.organizedLayout
         : null,
+    displayRefreshRate,
   );
   city.setQuality(settings.quality);
+  city.setRenderScale(settings.renderScale);
+  city.setFrameRate(settings.frameRate);
   city.setReducedMotion(settings.reducedMotion);
   bindControls();
   if (!settings.onboarded) openOnboarding();

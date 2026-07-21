@@ -61,12 +61,15 @@ export interface BuildingPlot {
   plotId: string;
   blockId: string;
   districtId: string;
+  gridX?: number;
+  gridZ?: number;
   position: Point2;
   centerPosition?: Point2;
   rotation: number;
   width: number;
   depth: number;
   roadFacingDirection: RoadFacingDirection;
+  roadFacingSide?: RoadFacingDirection;
   occupied: boolean;
   applicationId?: string | null;
   entrancePosition?: Point2;
@@ -145,6 +148,10 @@ function rounded(value: number): number {
 
 function pointKey(point: Point2): string {
   return `${rounded(point.x)},${rounded(point.z)}`;
+}
+
+function finitePoint(point: Point2): boolean {
+  return Number.isFinite(point.x) && Number.isFinite(point.z);
 }
 
 function roadWidth(type: RoadType): number {
@@ -308,12 +315,15 @@ function buildRoadsAndBlocks(
             plotId,
             blockId,
             districtId: district.id,
+            gridX: column * city.plotColumns,
+            gridZ: row * city.plotRows,
             position: { ...block.position },
             centerPosition: { ...block.position },
             rotation: 0,
             width: block.width - city.buildingSetback * 2,
             depth: block.depth - city.buildingSetback * 2,
             roadFacingDirection: "south",
+            roadFacingSide: "south",
             occupied: false,
             applicationId: null,
             allowedBuildingTypes: ["landmark"],
@@ -347,12 +357,15 @@ function buildRoadsAndBlocks(
               plotId,
               blockId,
               districtId: district.id,
+              gridX: column * city.plotColumns + plotColumn,
+              gridZ: row * city.plotRows + plotRow,
               position,
               centerPosition: { ...position },
               rotation,
               width: plotWidth,
               depth: plotDepth,
               roadFacingDirection: facing,
+              roadFacingSide: facing,
               occupied: false,
               applicationId: null,
               entrancePosition: entrance,
@@ -516,6 +529,7 @@ function buildStreetlights(
   roads: RoadSegment[],
   intersections: RoadIntersection[],
   entrances: Point2[],
+  excludedPlots: BuildingPlot[] = [],
 ): StreetlightPlacement[] {
   const placements: StreetlightPlacement[] = [];
   const used = new Set<string>();
@@ -523,6 +537,10 @@ function buildStreetlights(
     const key = pointKey(placement.position);
     if (used.has(key)) return;
     if (entrances.some((entry) => Math.hypot(entry.x - placement.position.x, entry.z - placement.position.z) < 3)) return;
+    if (excludedPlots.some((plot) => rectanglesOverlap(
+      { x: placement.position.x, z: placement.position.z, width: 0.1, depth: 0.1 },
+      { x: plot.position.x, z: plot.position.z, width: plot.width, depth: plot.depth },
+    ))) return;
     used.add(key);
     placements.push(placement);
   };
@@ -541,7 +559,7 @@ function buildStreetlights(
       const sides: Array<"left" | "right"> = dual ? ["left", "right"] : [index % 2 ? "right" : "left"];
       for (const side of sides) {
         const sideSign = side === "left" ? -1 : 1;
-        const offset = road.width / 2 + city.sidewalkWidth * 0.55;
+        const offset = road.width / 2 + city.streetlightRoadOffset;
         const position = road.direction === "horizontal"
           ? { x: rounded(road.start.x + distance), z: rounded(road.start.z + sideSign * offset) }
           : { x: rounded(road.start.x + sideSign * offset), z: rounded(road.start.z + distance) };
@@ -617,7 +635,12 @@ function generateCity(
     blocks: blocks.sort((left, right) => left.blockId.localeCompare(right.blockId)),
     plots: plots.sort((left, right) => left.plotId.localeCompare(right.plotId)),
     buildings,
-    streetlights: buildStreetlights(roads, intersections, activeEntrances),
+    streetlights: buildStreetlights(
+      roads,
+      intersections,
+      activeEntrances,
+      engineVersion === "separated-square-plots-v1" ? plots : [],
+    ),
   };
   const errors = validateOrganizedCity(plan);
   if (errors.length) throw new Error(`Organized city validation failed: ${errors.slice(0, 5).join("; ")}`);
@@ -665,6 +688,9 @@ export function validateOrganizedCity(plan: OrganizedCityPlan): string[] {
     if (roadIds.has(road.roadId)) errors.push(`duplicate road ID ${road.roadId}`);
     roadIds.add(road.roadId);
     roadById.set(road.roadId, road);
+    if (!finitePoint(road.start) || !finitePoint(road.end) || !(road.width > 0) || !(road.laneCount > 0)) {
+      errors.push(`invalid road geometry ${road.roadId}`);
+    }
     if (road.start.x !== road.end.x && road.start.z !== road.end.z) errors.push(`non-axis road ${road.roadId}`);
     if (road.start.x === road.end.x && road.start.z === road.end.z) errors.push(`zero-length road ${road.roadId}`);
     if ([road.start, road.end].some((point) =>
@@ -697,12 +723,26 @@ export function validateOrganizedCity(plan: OrganizedCityPlan): string[] {
     if (visited.size !== plan.roads.length) errors.push("road network is disconnected");
   }
 
-  const blockById = new Map(plan.blocks.map((block) => [block.blockId, block]));
+  const blockById = new Map<string, CityBlock>();
+  for (const block of plan.blocks) {
+    if (blockById.has(block.blockId)) errors.push(`duplicate block ID ${block.blockId}`);
+    if (!finitePoint(block.position) || !(block.width > 0) || !(block.depth > 0)) {
+      errors.push(`invalid block geometry ${block.blockId}`);
+    }
+    if ([...blockById.values()].some((other) => rectanglesOverlap(
+      { x: block.position.x, z: block.position.z, width: block.width, depth: block.depth },
+      { x: other.position.x, z: other.position.z, width: other.width, depth: other.depth },
+    ))) errors.push(`overlapping block ${block.blockId}`);
+    blockById.set(block.blockId, block);
+  }
   const plotById = new Map<string, BuildingPlot>();
   const plotsByBlock = new Map<string, BuildingPlot[]>();
   for (const plot of plan.plots) {
     if (plotById.has(plot.plotId)) errors.push(`duplicate plot ID ${plot.plotId}`);
     plotById.set(plot.plotId, plot);
+    if (!finitePoint(plot.position) || !(plot.width > 0) || !(plot.depth > 0) || !(plot.maximumHeight > 0)) {
+      errors.push(`invalid plot geometry ${plot.plotId}`);
+    }
     const block = blockById.get(plot.blockId);
     if (!block) {
       errors.push(`plot without block ${plot.plotId}`);
@@ -719,6 +759,11 @@ export function validateOrganizedCity(plan: OrganizedCityPlan): string[] {
         || plot.centerPosition.z !== plot.position.z) {
         errors.push(`invalid plot center ${plot.plotId}`);
       }
+      if (!Number.isInteger(plot.gridX)
+        || !Number.isInteger(plot.gridZ)
+        || plot.roadFacingSide !== plot.roadFacingDirection) {
+        errors.push(`invalid logical plot grid ${plot.plotId}`);
+      }
       const expectedEntrance = entrancePosition(plot);
       if (!plot.entrancePosition
         || plot.entrancePosition.x !== expectedEntrance.x
@@ -734,13 +779,30 @@ export function validateOrganizedCity(plan: OrganizedCityPlan): string[] {
     ))) errors.push(`overlapping plot ${plot.plotId}`);
     siblings.push(plot);
     plotsByBlock.set(plot.blockId, siblings);
+    for (const road of plan.roads) {
+      if (rectanglesOverlap(
+        { x: plot.position.x, z: plot.position.z, width: plot.width, depth: plot.depth },
+        roadRectangle(road),
+      )) {
+        errors.push(`road crosses plot ${road.roadId}/${plot.plotId}`);
+        break;
+      }
+    }
   }
 
   const active = Object.values(plan.buildings).filter((building) => !building.archived);
   const occupiedPlots = new Set<string>();
   const activeAppByPlot = new Map<string, string>();
   const buildingsByBlock = new Map<string, OrganizedBuilding[]>();
-  for (const building of active) {
+  for (const [savedId, building] of Object.entries(plan.buildings).filter(([, item]) => !item.archived)) {
+    if (building.appId !== savedId) errors.push(`building identity mismatch ${savedId}`);
+    if (![building.x, building.z, building.height, building.width, building.depth, building.rotation, building.style]
+      .every(Number.isFinite)
+      || !(building.height > 0)
+      || !(building.width > 0)
+      || !(building.depth > 0)) {
+      errors.push(`invalid building geometry ${building.appId}`);
+    }
     const plot = plotById.get(building.plotId);
     if (!plot) {
       errors.push(`building without plot ${building.appId}`);
@@ -794,6 +856,15 @@ export function validateOrganizedCity(plan: OrganizedCityPlan): string[] {
     if (Math.abs(light.position.x) > plan.bounds.halfWidth || Math.abs(light.position.z) > plan.bounds.halfDepth) {
       errors.push(`streetlight outside bounds ${light.streetlightId}`);
     }
+    if (!finitePoint(light.position)) errors.push(`invalid streetlight position ${light.streetlightId}`);
+    if (separated && plan.plots.some((plot) => rectanglesOverlap(
+      { x: light.position.x, z: light.position.z, width: 0.1, depth: 0.1 },
+      { x: plot.position.x, z: plot.position.z, width: plot.width, depth: plot.depth },
+    ))) errors.push(`streetlight inside plot ${light.streetlightId}`);
+    if (plan.roads.some((road) => rectanglesOverlap(
+      { x: light.position.x, z: light.position.z, width: 0.1, depth: 0.1 },
+      roadRectangle(road),
+    ))) errors.push(`streetlight inside road lane ${light.streetlightId}`);
     if (active.some((building) => Math.hypot(
       building.entrancePosition.x - light.position.x,
       building.entrancePosition.z - light.position.z,

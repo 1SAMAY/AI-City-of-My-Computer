@@ -195,7 +195,7 @@ function roadVisuals(plan: OrganizedCityPlan): {
                 city.roadSurfaceHeight + 0.025,
                 item.position.z + sign * (item.size / 2 - 1.1),
               ),
-              scale: new Vector3(0.65, 0.025, 2.1),
+              scale: new Vector3(0.65, 0.025, city.crosswalkWidth),
             },
             {
               position: new Vector3(
@@ -203,7 +203,7 @@ function roadVisuals(plan: OrganizedCityPlan): {
                 city.roadSurfaceHeight + 0.025,
                 item.position.z + stripe * 1.15,
               ),
-              scale: new Vector3(2.1, 0.025, 0.65),
+              scale: new Vector3(city.crosswalkWidth, 0.025, 0.65),
             },
           );
         }
