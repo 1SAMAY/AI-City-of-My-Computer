@@ -112,13 +112,15 @@ The expanded diagnostics schema can record FPS, average, 1% low, frame time, dra
 
 ## Release/package status
 
-Pending until the final source commit is built:
+Executed on the current PC:
 
-- NSIS installer build and launch
-- portable/source ZIP creation and extraction verification
-- v0.1.2 SHA-256 generation and re-verification
-- final Authenticode `NotSigned` verification
-- Git tag and GitHub release
+- Production x64 NSIS installer build: **PASS**.
+- Portable ZIP and source ZIP creation: **PASS**.
+- Portable and source ZIP extraction/content validation: **PASS**.
+- SHA-256 manifest completeness and hash re-verification: **PASS**.
+- Installer and portable executable Authenticode status: **NotSigned**, as intended without a certificate.
+
+Not executed: launch/install/uninstall of the production-identity package. The optimized isolated-identity executable was used for runtime checks so the current user's production data was not changed. Git tag and GitHub release remain pending at this report revision.
 
 v0.1.2 will be written under `releases/v0.1.2`; existing v0.1.1 release files and root `SHA256SUMS.txt` remain unchanged.
 
@@ -126,6 +128,7 @@ v0.1.2 will be written under `releases/v0.1.2`; existing v0.1.1 release files an
 
 - Dedicated clean Windows 10 x64 install, offline launch, and uninstall.
 - Dedicated clean Windows 11 x64 install, offline launch, and uninstall.
+- Production-identity installer/portable launch and uninstall on the development PC; archive extraction and contents passed.
 - Full resolution/DPI/FPS matrix on physical displays.
 - 300/500/1,000-building Babylon runtime benchmarks; logical generation only.
 - Rapid real process start/stop and real application install/uninstall during this v0.1.2 pass.

@@ -55,9 +55,11 @@ Current-PC evidence date: 2026-07-21. `[x]` means executed for v0.1.2; `[ ]` mea
 
 ## Packaging and clean machines
 
-- [ ] Verify installer, portable ZIP, source ZIP, and SHA-256 file.
-- [ ] Extract portable package and launch cleanly.
-- [ ] Verify unsigned status and no console window.
+- [x] Verify installer, portable ZIP, source ZIP, and SHA-256 file.
+- [x] Extract portable and source packages and verify required contents.
+- [ ] Launch the production-identity portable package on a clean profile.
+- [x] Verify installer and portable executable are unsigned.
+- [ ] Verify the final package opens without a console window.
 - [ ] Windows 10 x64 clean-machine install/portable/offline/uninstall.
 - [ ] Windows 11 x64 clean-machine install/portable/offline/uninstall.
 
