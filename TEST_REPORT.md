@@ -68,8 +68,9 @@ Executed on an optimized Tauri build with the isolated identifier:
 - The overview visibly showed multiple separate square plots inside each road-bounded block, with gaps, independent buildings, straight roads, markings, intersections, sidewalks, and access geometry.
 - Onboarding reported v0.1.2 and dismissed cleanly using keyboard input.
 - Display Refresh showed 144 FPS at the approximately 1450 × 825 isolated window during the visual observation.
-- The 30 FPS selector applied live and the visible counter settled near the requested cap in the first candidate observation. That observation exposed Auto resolution evaluating the intentional cap against 60 FPS; the governor was corrected and executable tests now prove a 30 FPS target does not trigger a scale downgrade. A new packaged visual observation of that final correction is pending.
+- The 30 FPS selector applied live and the visible counter settled near the requested cap in the first candidate observation. That observation exposed Auto resolution evaluating the intentional cap against 60 FPS; the governor was corrected and executable tests now prove a 30 FPS target does not trigger a scale downgrade.
 - The first refresh-rate sampler could wait when animation frames were suspended on a locked desktop. A 750 ms fallback was added; a subsequent locked-session launch produced a responsive named window.
+- The rebuilt isolated executable started and updated its isolated profile. The final automated desktop session exposed only 40 x 40 WebView shell handles, so its application surface could not be captured reliably. No post-fix 30 FPS visual result is claimed.
 
 Evidence:
 
@@ -129,6 +130,7 @@ v0.1.2 will be written under `releases/v0.1.2`; existing v0.1.1 release files an
 - 300/500/1,000-building Babylon runtime benchmarks; logical generation only.
 - Rapid real process start/stop and real application install/uninstall during this v0.1.2 pass.
 - Repeated minimize/restore, search/filter, district navigation, scale, and quality stress loops on the final package.
+- Post-fix visual confirmation of the 30 FPS cap; executable governor/cap tests passed, but the final application surface was unavailable to the capture session.
 - 30-minute camera run, 60-minute idle run, or extended v0.1.2 stability run.
 - GPU context-loss recovery injection.
 - Dedicated screen-reader verification.
