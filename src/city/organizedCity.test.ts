@@ -1,6 +1,7 @@
 import {
   ORGANIZED_DISTRICTS,
   generateOrganizedCity,
+  generateSeparatedSquareCity,
   validateOrganizedCity,
   type OrganizedApp,
 } from "./organizedCity.js";
@@ -34,6 +35,25 @@ for (const count of [10, 50, 100, 300, 500, 1000]) {
   timings.push(`${count}=${elapsed.toFixed(1)}ms`);
 }
 
+const separatedTimings: string[] = [];
+for (const count of [10, 25, 50, 100, 250, 500, 1000]) {
+  const started = performance.now();
+  const plan = generateSeparatedSquareCity(apps(count));
+  const elapsed = performance.now() - started;
+  const errors = validateOrganizedCity(plan);
+  const active = Object.values(plan.buildings).filter((building) => !building.archived);
+  check(!errors.length, `${count}-app separated city should validate: ${errors.join("; ")}`);
+  check(active.length === count, `${count}-app separated city should place every application`);
+  check(new Set(active.map((building) => building.plotId)).size === count, "every app needs a unique plot");
+  check(
+    plan.plots.filter((plot) => plot.allowedBuildingTypes.includes("application"))
+      .every((plot) => plot.width === plot.depth),
+    "every application plot must be square",
+  );
+  check(elapsed < 5000, `${count}-app separated generation should remain bounded`);
+  separatedTimings.push(`${count}=${elapsed.toFixed(1)}ms`);
+}
+
 const sampleApps = apps(100);
 let duplicateRejected = false;
 try {
@@ -52,6 +72,18 @@ check(
   first.plots.filter((plot) => plot.allowedBuildingTypes.includes("landmark")).every((plot) => plot.width >= 19),
   "reserved landmark plots must contain the procedural landmarks",
 );
+
+const separated = generateSeparatedSquareCity(sampleApps, first);
+check(separated.layoutEngineVersion === "separated-square-plots-v1", "migration needs a new engine version");
+check(
+  separated.buildings[sampleApps[0].id].plotId === first.buildings[sampleApps[0].id].plotId,
+  "migration should preserve the logical plot identity when possible",
+);
+check(
+  separated.buildings[sampleApps[0].id].depth
+    <= separated.plots.find((plot) => plot.plotId === separated.buildings[sampleApps[0].id].plotId)!.depth,
+  "migration must recompute geometry to fit its square plot",
+);
 check(
   Object.values(first.buildings).every((building) => building.rotation === 0 || building.rotation === Math.PI),
   "building entrances must face their horizontal block road",
@@ -69,4 +101,6 @@ check(
   "reliable reinstall identity must restore the previous plot when available",
 );
 
-console.log(`organized city generation check passed (${timings.join(", ")})`);
+console.log(
+  `organized city generation check passed (legacy ${timings.join(", ")}; separated ${separatedTimings.join(", ")})`,
+);

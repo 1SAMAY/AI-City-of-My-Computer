@@ -13,6 +13,8 @@ import type { QualityName } from "../quality.js";
 import {
   ORGANIZED_DISTRICTS,
   validateOrganizedCity,
+  type BuildingPlot,
+  type CityBlock,
   type OrganizedCityPlan,
   type Point2,
   type RoadSegment,
@@ -220,6 +222,74 @@ function roadVisuals(plan: OrganizedCityPlan): {
   return { surfaces, intersections, sidewalks, curbs, markings, crosswalks, trafficPoles, trafficSignals };
 }
 
+function squarePlotVisuals(plan: OrganizedCityPlan): {
+  pads: InstanceTransform[];
+  borders: InstanceTransform[];
+  accessPaths: InstanceTransform[];
+} {
+  if (plan.layoutEngineVersion !== "separated-square-plots-v1") {
+    return { pads: [], borders: [], accessPaths: [] };
+  }
+  const pads: InstanceTransform[] = [];
+  const borders: InstanceTransform[] = [];
+  const accessPaths: InstanceTransform[] = [];
+  const blocks = new Map<string, CityBlock>(plan.blocks.map((block) => [block.blockId, block]));
+  for (const plot of plan.plots.filter((item) => item.allowedBuildingTypes.includes("application"))) {
+    pads.push({
+      position: new Vector3(plot.position.x, city.plotSurfaceHeight / 2, plot.position.z),
+      scale: new Vector3(plot.width, city.plotSurfaceHeight, plot.depth),
+    });
+    const borderY = city.plotSurfaceHeight + city.plotBorderWidth / 2;
+    borders.push(
+      {
+        position: new Vector3(plot.position.x, borderY, plot.position.z - plot.depth / 2),
+        scale: new Vector3(plot.width, city.plotBorderWidth, city.plotBorderWidth),
+      },
+      {
+        position: new Vector3(plot.position.x, borderY, plot.position.z + plot.depth / 2),
+        scale: new Vector3(plot.width, city.plotBorderWidth, city.plotBorderWidth),
+      },
+      {
+        position: new Vector3(plot.position.x - plot.width / 2, borderY, plot.position.z),
+        scale: new Vector3(city.plotBorderWidth, city.plotBorderWidth, plot.depth),
+      },
+      {
+        position: new Vector3(plot.position.x + plot.width / 2, borderY, plot.position.z),
+        scale: new Vector3(city.plotBorderWidth, city.plotBorderWidth, plot.depth),
+      },
+    );
+    if (plot.occupied) {
+      const access = accessPath(plot, blocks.get(plot.blockId));
+      if (access) accessPaths.push(access);
+    }
+  }
+  return { pads, borders, accessPaths };
+}
+
+function accessPath(plot: BuildingPlot, block?: CityBlock): InstanceTransform | null {
+  if (!block) return null;
+  const entrance = plot.entrancePosition ?? plot.position;
+  const blockEdge = plot.roadFacingDirection === "north"
+    ? block.position.z - block.depth / 2
+    : plot.roadFacingDirection === "south"
+      ? block.position.z + block.depth / 2
+      : plot.roadFacingDirection === "east"
+        ? block.position.x + block.width / 2
+        : block.position.x - block.width / 2;
+  const vertical = plot.roadFacingDirection === "north" || plot.roadFacingDirection === "south";
+  const length = Math.abs(blockEdge - (vertical ? entrance.z : entrance.x));
+  if (length <= 0) return null;
+  return vertical
+    ? {
+        position: new Vector3(entrance.x, city.plotSurfaceHeight, (entrance.z + blockEdge) / 2),
+        scale: new Vector3(city.plotAccessWidth, city.plotSurfaceHeight, length),
+      }
+    : {
+        position: new Vector3((entrance.x + blockEdge) / 2, city.plotSurfaceHeight, entrance.z),
+        scale: new Vector3(length, city.plotSurfaceHeight, city.plotAccessWidth),
+      };
+}
+
 function lightVisual(light: StreetlightPlacement): LightVisual {
   const facing = { x: Math.sin(light.rotation), z: Math.cos(light.rotation) };
   const directions = light.dual ? [1, -1] : [1];
@@ -259,6 +329,9 @@ export class OrganizedEnvironment {
   private readonly poleMesh: Mesh;
   private readonly armMesh: Mesh;
   private readonly lampMesh: Mesh;
+  private readonly plotPadMesh?: Mesh;
+  private readonly plotBorderMesh?: Mesh;
+  private readonly plotAccessMesh?: Mesh;
   private quality: QualityName = "balanced";
   private lastLightCell = "";
 
@@ -285,6 +358,17 @@ export class OrganizedEnvironment {
       instanceBox(scene, "organized-traffic-poles", visuals.trafficPoles, metal),
       instanceBox(scene, "organized-traffic-signals", visuals.trafficSignals, signal),
     );
+
+    if (plan.layoutEngineVersion === "separated-square-plots-v1") {
+      const plotPad = material(scene, "separated-plot-pad", "#0b1722", "#010912", "#14374a");
+      const plotBorder = material(scene, "separated-plot-border", "#19475a", "#0c718b");
+      const plotAccess = material(scene, "separated-plot-access", "#263747", "#133e50");
+      const plotVisuals = squarePlotVisuals(plan);
+      this.plotPadMesh = instanceBox(scene, "separated-square-plot-pads", plotVisuals.pads, plotPad);
+      this.plotBorderMesh = instanceBox(scene, "separated-square-plot-borders", plotVisuals.borders, plotBorder);
+      this.plotAccessMesh = instanceBox(scene, "separated-square-plot-access", plotVisuals.accessPaths, plotAccess);
+      this.meshes.push(this.plotPadMesh, this.plotBorderMesh, this.plotAccessMesh);
+    }
 
     this.lightVisuals = plan.streetlights.map(lightVisual);
     this.poleMesh = instanceBox(scene, "organized-streetlight-poles", [], metal);
@@ -314,6 +398,12 @@ export class OrganizedEnvironment {
     const errors = validateOrganizedCity(plan);
     if (errors.length) throw new Error(`Organized renderer rejected the update: ${errors.slice(0, 5).join("; ")}`);
     this.plan = plan;
+    if (this.plotPadMesh && this.plotBorderMesh && this.plotAccessMesh) {
+      const visuals = squarePlotVisuals(plan);
+      setInstances(this.plotPadMesh, visuals.pads);
+      setInstances(this.plotBorderMesh, visuals.borders);
+      setInstances(this.plotAccessMesh, visuals.accessPaths);
+    }
     this.lightVisuals = plan.streetlights.map(lightVisual);
     this.lastLightCell = "";
     this.update(cameraPosition);
