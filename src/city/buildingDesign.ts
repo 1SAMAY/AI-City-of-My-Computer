@@ -66,19 +66,28 @@ export function resolveBuildingDesign(app: OrganizedApp, plot: BuildingPlot): Bu
   const footprintScale = 0.5 + normalizedSize * 0.42;
   const widthVariation = 0.92 + ((seed >>> 8) % 17) / 100;
   const depthVariation = 0.92 + ((seed >>> 16) % 17) / 100;
-  const minimumHeight = 7;
+  const minimumHeight = city.minimumBuildingHeight;
+  const maximumHeight = Math.min(city.maximumBuildingHeight, plot.maximumHeight);
   const multiplier = HEIGHT_MULTIPLIER[app.category] ?? HEIGHT_MULTIPLIER.Other;
   const height = clamp(
-    minimumHeight + normalizedSize * (plot.maximumHeight - minimumHeight) * multiplier,
+    minimumHeight + normalizedSize * (maximumHeight - minimumHeight) * multiplier,
     minimumHeight,
-    plot.maximumHeight,
+    maximumHeight,
   );
   const styles = CATEGORY_STYLES[app.category] ?? CATEGORY_STYLES.Other;
 
   return {
     height: Math.round(height * 10) / 10,
-    width: Math.round(clamp(maximumWidth * footprintScale * widthVariation, 3.2, maximumWidth) * 10) / 10,
-    depth: Math.round(clamp(maximumDepth * footprintScale * depthVariation, 4.2, maximumDepth) * 10) / 10,
+    width: Math.round(clamp(
+      maximumWidth * footprintScale * widthVariation,
+      city.minimumBuildingWidth,
+      Math.min(city.maximumBuildingWidth, maximumWidth),
+    ) * 10) / 10,
+    depth: Math.round(clamp(
+      maximumDepth * footprintScale * depthVariation,
+      city.minimumBuildingDepth,
+      Math.min(city.maximumBuildingDepth, maximumDepth),
+    ) * 10) / 10,
     style: styles[seed % styles.length],
     normalizedSize: Math.round(normalizedSize * 1000) / 1000,
     sizeSource: Number.isFinite(app.installedSizeBytes) && (app.installedSizeBytes ?? 0) > 0

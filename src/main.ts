@@ -5,6 +5,11 @@ import { CameraMode, CityRenderer, QualityMode, type CityRenderStats } from "./c
 import { BuildingLayout, ensureLayout } from "./layout";
 import { initialQuality } from "./quality";
 import { AdaptiveQualityGovernor } from "./performance";
+import {
+  detectDisplayRefreshRate,
+  type FrameRateMode,
+  type RenderScaleMode,
+} from "./renderSettings";
 import { shortcutAction } from "./shortcuts";
 import {
   createLayoutDocument,
@@ -15,6 +20,7 @@ import {
 } from "./city/layoutDocument";
 import {
   generateOrganizedCity,
+  generateSeparatedSquareCity,
   type OrganizedCityPlan,
 } from "./city/organizedCity";
 import "./styles.css";
@@ -81,6 +87,8 @@ interface Settings {
   qualityManual: boolean;
   reducedMotion: boolean;
   onboarded: boolean;
+  renderScale: RenderScaleMode;
+  frameRate: FrameRateMode;
 }
 
 const SETTINGS_KEY = "ai-city-settings-v1";
@@ -91,6 +99,8 @@ const DEFAULT_SETTINGS: Settings = {
   qualityManual: false,
   reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
   onboarded: false,
+  renderScale: "auto",
+  frameRate: "display",
 };
 let apps: AppView[] = [];
 let layout: Record<string, BuildingLayout> = {};
@@ -122,6 +132,10 @@ function parseSettings(raw: string | null): Settings {
   try {
     const value = JSON.parse(raw ?? "null") as Partial<Settings> | null;
     const validQuality = ["eco", "balanced", "high"].includes(value?.quality ?? "");
+    const validRenderScale = ["auto", "50", "67", "75", "85", "100", "native"]
+      .includes(value?.renderScale ?? "");
+    const validFrameRate = ["30", "60", "90", "120", "144", "165", "240", "display", "unlimited"]
+      .includes(value?.frameRate ?? "");
     return {
       privacy: ["full", "selected", "generic"].includes(value?.privacy ?? "")
         ? (value?.privacy as PrivacyMode)
@@ -138,6 +152,8 @@ function parseSettings(raw: string | null): Settings {
           ? value.reducedMotion
           : DEFAULT_SETTINGS.reducedMotion,
       onboarded: value?.onboarded === true,
+      renderScale: validRenderScale ? value!.renderScale as RenderScaleMode : DEFAULT_SETTINGS.renderScale,
+      frameRate: validFrameRate ? value!.frameRate as FrameRateMode : DEFAULT_SETTINGS.frameRate,
     };
   } catch {
     return { ...DEFAULT_SETTINGS };
@@ -184,8 +200,8 @@ function applyLoadedLayout(raw: string | null): void {
   layoutStorageFormat = parsed.source === "v2" ? "v2" : "legacy-v1";
   layoutWarnings = parsed.warnings;
   if (!raw?.trim()) {
-    const emptyPlan = generateOrganizedCity([]);
-    layoutDocument = createLayoutDocument(layout, emptyPlan, "organized");
+    const emptyPlan = generateSeparatedSquareCity([]);
+    layoutDocument = createLayoutDocument(layout, null, "separated", emptyPlan);
     layoutStorageFormat = "v2";
   }
 }
@@ -388,7 +404,7 @@ async function writeLocalExport(kind: "backup" | "diagnostics"): Promise<ExportR
     : {
         schemaVersion: 1,
         product: "AI City of My Computer",
-        version: "0.1.1",
+        version: "0.1.2",
         createdAt: new Date().toISOString(),
         platform: "Windows x64",
         inventory: {
@@ -435,14 +451,19 @@ async function persistLayoutDocument(document: LayoutDocumentV2): Promise<void> 
 
 async function switchLayoutEngine(engine: CityLayoutEngine): Promise<void> {
   if (engine === layoutDocument.activeEngine) return;
-  if (engine === "organized") {
-    await regenerateOrganizedCity();
+  if (engine === "organized" && !layoutDocument.organizedLayout) {
+    await regenerateCity("organized");
+    return;
+  }
+  if (engine === "separated" && !layoutDocument.separatedLayout) {
+    await regenerateCity("separated");
     return;
   }
   const next = createLayoutDocument(
     layoutDocument.legacyLayout,
     layoutDocument.organizedLayout,
     engine,
+    layoutDocument.separatedLayout,
   );
   try {
     await persistLayoutDocument(next);
@@ -453,14 +474,16 @@ async function switchLayoutEngine(engine: CityLayoutEngine): Promise<void> {
   }
 }
 
-async function regenerateOrganizedCity(): Promise<void> {
+async function regenerateCity(engine: "organized" | "separated" = "separated"): Promise<void> {
+  const separated = engine === "separated";
+  const label = separated ? "Separated Square Plots City" : "v0.1.1 Organized City";
   if (!apps.length) {
-    showNotice("Refresh the city before generating an organized layout.", "warning");
+    showNotice(`Refresh the city before generating the ${label}.`, "warning");
     required<HTMLSelectElement>("layout-engine").value = layoutDocument.activeEngine;
     return;
   }
   const confirmed = window.confirm(
-    "Regenerate Organized City will reposition application buildings. AI City will first export a local backup and will restore the legacy layout if generation or saving fails. Continue?",
+    `Regenerate ${label} will reposition application buildings. AI City will first export a local backup and will retain the current layout if generation or saving fails. Continue?`,
   );
   if (!confirmed) {
     required<HTMLSelectElement>("layout-engine").value = layoutDocument.activeEngine;
@@ -472,17 +495,27 @@ async function regenerateOrganizedCity(): Promise<void> {
   button.textContent = "GENERATING…";
   try {
     const backup = await writeLocalExport("backup");
-    const plan = generateOrganizedCity(apps, layoutDocument.organizedLayout ?? undefined);
-    const next = createLayoutDocument(layout, plan, "organized");
+    const plan = separated
+      ? generateSeparatedSquareCity(
+          apps,
+          layoutDocument.separatedLayout ?? layoutDocument.organizedLayout ?? undefined,
+        )
+      : generateOrganizedCity(apps, layoutDocument.organizedLayout ?? undefined);
+    const next = createLayoutDocument(
+      layout,
+      separated ? layoutDocument.organizedLayout : plan,
+      engine,
+      separated ? plan : layoutDocument.separatedLayout,
+    );
     await persistLayoutDocument(next);
-    showNotice(`Backup saved to ${backup.path}. Organized city validated and saved.`);
+    showNotice(`Backup saved to ${backup.path}. ${label} validated and saved.`);
     window.location.reload();
   } catch (error) {
     required<HTMLSelectElement>("layout-engine").value = layoutDocument.activeEngine;
-    showNotice(`Organized city generation failed. The current layout was retained. ${String(error)}`, "error");
+    showNotice(`${label} generation failed. The current layout was retained. ${String(error)}`, "error");
   } finally {
     button.disabled = false;
-    button.textContent = "REGENERATE ORGANIZED CITY";
+    button.textContent = "REGENERATE SEPARATED CITY";
   }
 }
 
@@ -509,11 +542,21 @@ async function refreshInventory(): Promise<void> {
     hiddenComponentCount = result.hiddenCount;
     inventoryWarnings = result.warnings;
     apps = result.apps.map((app) => ({ ...app, active: false, matchedProcessCount: 0 }));
-    if (layoutDocument.activeEngine === "organized") {
-      const previous = layoutDocument.organizedLayout ?? undefined;
-      const plan = generateOrganizedCity(result.apps, previous);
+    if (layoutDocument.activeEngine !== "legacy") {
+      const separated = layoutDocument.activeEngine === "separated";
+      const previous = separated
+        ? layoutDocument.separatedLayout ?? undefined
+        : layoutDocument.organizedLayout ?? undefined;
+      const plan = separated
+        ? generateSeparatedSquareCity(result.apps, previous)
+        : generateOrganizedCity(result.apps, previous);
       const changed = JSON.stringify(plan) !== JSON.stringify(previous);
-      layoutDocument = createLayoutDocument(layout, plan, "organized");
+      layoutDocument = createLayoutDocument(
+        layout,
+        separated ? layoutDocument.organizedLayout : plan,
+        layoutDocument.activeEngine,
+        separated ? plan : layoutDocument.separatedLayout,
+      );
       layoutStorageFormat = "v2";
       city.setOrganizedPlan(plan);
       city.setApps(apps, organizedBuildingLayout(plan));
@@ -608,7 +651,7 @@ function bindControls(): void {
   required<HTMLButtonElement>("open-help").addEventListener("click", openOnboarding);
   required<HTMLButtonElement>("backup-city").addEventListener("click", () => void exportLocalFile("backup"));
   required<HTMLButtonElement>("export-diagnostics").addEventListener("click", () => void exportLocalFile("diagnostics"));
-  required<HTMLButtonElement>("regenerate-city").addEventListener("click", () => void regenerateOrganizedCity());
+  required<HTMLButtonElement>("regenerate-city").addEventListener("click", () => void regenerateCity("separated"));
   required<HTMLButtonElement>("finish-onboarding").addEventListener("click", () => {
     settings.onboarded = true;
     saveSettings();
@@ -625,6 +668,28 @@ function bindControls(): void {
     city.setQuality(settings.quality);
     saveSettings();
     updateQualitySource();
+  });
+
+  const renderScale = required<HTMLSelectElement>("render-scale");
+  renderScale.value = settings.renderScale;
+  renderScale.addEventListener("change", () => {
+    settings.renderScale = renderScale.value as RenderScaleMode;
+    city.setRenderScale(settings.renderScale);
+    qualityGovernor = settings.renderScale === "auto" || settings.qualityManual
+      ? null
+      : new AdaptiveQualityGovernor(hardwareProfile?.suggestedQuality ?? settings.quality);
+    saveSettings();
+  });
+
+  const frameRate = required<HTMLSelectElement>("frame-rate");
+  frameRate.value = settings.frameRate;
+  frameRate.addEventListener("change", () => {
+    settings.frameRate = frameRate.value as FrameRateMode;
+    city.setFrameRate(settings.frameRate);
+    saveSettings();
+    if (settings.frameRate === "unlimited") {
+      showNotice("Unlimited mode can increase heat and power use; WebView rendering may still follow display refresh.", "warning");
+    }
   });
 
   const layoutEngine = required<HTMLSelectElement>("layout-engine");
@@ -700,9 +765,10 @@ function bindControls(): void {
 async function start(): Promise<void> {
   const persistenceNotice = await loadPersistentState();
   await applyHardwareQuality();
-  if (!settings.qualityManual) {
+  if (!settings.qualityManual && settings.renderScale !== "auto") {
     qualityGovernor = new AdaptiveQualityGovernor(hardwareProfile?.suggestedQuality ?? settings.quality);
   }
+  const displayRefreshRate = await detectDisplayRefreshRate();
   const canvas = required<HTMLCanvasElement>("city-canvas");
   city = new CityRenderer(
     canvas,
@@ -714,7 +780,11 @@ async function start(): Promise<void> {
     (stats) => {
       latestRenderStats = stats;
       required("fps").textContent = String(stats.currentFps);
-      const adapted = qualityGovernor?.sample(stats.averageFps, settings.quality);
+      const renderScaleAdapted = city.adaptRenderScale(stats.averageFps);
+      if (renderScaleAdapted) {
+        showNotice(`Auto render scale adjusted for sustained ${stats.averageFps} FPS performance.`);
+      }
+      const adapted = renderScaleAdapted ? null : qualityGovernor?.sample(stats.averageFps, settings.quality);
       if (adapted && adapted !== settings.quality) {
         const previous = settings.quality;
         settings.quality = adapted;
@@ -729,9 +799,16 @@ async function start(): Promise<void> {
       }
     },
     updateTourControl,
-    layoutDocument.activeEngine === "organized" ? layoutDocument.organizedLayout : null,
+    layoutDocument.activeEngine === "separated"
+      ? layoutDocument.separatedLayout
+      : layoutDocument.activeEngine === "organized"
+        ? layoutDocument.organizedLayout
+        : null,
+    displayRefreshRate,
   );
   city.setQuality(settings.quality);
+  city.setRenderScale(settings.renderScale);
+  city.setFrameRate(settings.frameRate);
   city.setReducedMotion(settings.reducedMotion);
   bindControls();
   if (!settings.onboarded) openOnboarding();

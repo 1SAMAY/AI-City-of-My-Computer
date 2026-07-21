@@ -19,6 +19,21 @@ check(
   city.plotWidth > city.buildingSetback * 2 && city.plotDepth > city.buildingSetback * 2,
   "setbacks must leave a visible building footprint",
 );
+check(
+  city.plotColumns * city.separatedPlotSize
+    + (city.plotColumns - 1) * city.buildingSpacing <= city.blockWidth,
+  "separated square plot columns must fit inside a block",
+);
+check(
+  city.plotRows * city.separatedPlotSize
+    + (city.plotRows - 1) * city.buildingSpacing <= city.blockDepth,
+  "separated square plot rows must fit inside a block",
+);
+check(
+  city.separatedPlotSize > city.buildingSetbackLeft + city.buildingSetbackRight
+    && city.separatedPlotSize > city.buildingSetbackFront + city.buildingSetbackBack,
+  "square-plot setbacks must leave a visible building footprint",
+);
 check(city.worldHalfWidth > city.districtRadius, "districts must remain inside world bounds");
 
 console.log("central city measurement check passed");

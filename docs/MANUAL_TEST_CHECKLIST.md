@@ -1,61 +1,66 @@
-# Manual Test Checklist - v0.1.1
+# Manual Test Checklist — v0.1.2
 
-Record the tester, date, OS build, GPU, display size, artifact checksum, result, and evidence path. Mark unperformed items **Not run** rather than Pass.
+Current-PC evidence date: 2026-07-21. `[x]` means executed for v0.1.2; `[ ]` means unverified. See `TEST_REPORT.md` for scope and limitations.
 
-Current-PC execution: Codex, 2026-07-20, Windows 11 build 26200, approximately 1450x825 isolated test window. Evidence: `reports/v0.1.1-*.png`, `reports/v0.1.1-*-diagnostics.json`, and `TEST_REPORT.md`. Unchecked combined items were not fully executed even if some substeps passed.
+## Baseline and migration
 
-## Regression
+- [x] Build and launch the isolated optimized candidate.
+- [x] Confirm an existing isolated v0.1.1 database stays on Organized grid v0.1.1.
+- [x] Preserve that isolated database before clean-profile testing.
+- [x] Launch a clean isolated profile and confirm Separated square plots v0.1.2 is selected.
+- [x] Confirm startup remains responsive when display-refresh animation samples are suspended.
+- [ ] Complete the confirmation/backup migration by pointer input on the final package.
+- [ ] Inject a native save failure and confirm old active data remains intact.
 
-- [x] Win32 inventory appears and known system/runtime entries stay hidden.
-- [x] Microsoft Store/packaged applications appear.
-- [x] Ambiguous/unmatched processes remain Unknown.
-- [x] Active state changes without moving or recreating a building.
-- [x] Building click and application-list selection open matching details.
-- [x] Search, district filter, and active-only filter work.
-- [x] All three privacy modes work.
-- [x] Eco, Balanced, and High change quality; manual choice persists.
-- [ ] Free-fly, Walk, collision, Esc exit, tour start/cancel, and reduced motion work.
-- [x] Backup and privacy-bounded diagnostic exports succeed.
-- [x] Minimize stops FPS updates/rendering; restore resumes.
-- [ ] Offline launch, refresh, and clean shutdown succeed.
+## City and interaction
 
-## Organized city
+- [x] Inspect overview: multiple square plots per road-bounded block, visible spacing, straight roads/intersections, independent buildings.
+- [x] Confirm 86 application rows and active count populated on the current PC.
+- [x] Dismiss onboarding with keyboard input.
+- [ ] Inspect every district close-up for plot borders, access paths, entrances, curbs, crossings, lights, landmarks, labels, and clipping.
+- [ ] Recheck building click/hover/details and application-row focus on the final candidate.
+- [ ] Recheck search, district filter, active-only, and every privacy mode.
+- [ ] Recheck free-fly, Walk, Tour, reduced motion, and camera collision.
+- [ ] Exercise real process start/stop and verify only building activity changes.
+- [ ] Exercise real install/uninstall/reinstall and verify stable plot restoration.
 
-- [x] Eight districts connect to main avenues.
-- [x] Buildings stay inside plots with consistent setbacks and no overlap.
-- [x] Entrances face the nearest block road.
-- [x] Main, district, secondary, and service roads are visually distinct.
-- [x] Intersections align without flicker or duplicate surfaces.
-- [x] Sidewalks, curbs, lane markings, and crosswalks remain aligned.
-- [x] Streetlights follow sidewalks, avoid entrances, and remain evenly distributed.
-- [x] Major intersections show signals and corner lighting.
-- [x] Gaming/Development landmarks occupy reserved blocks.
-- [x] Distant view, nearby view, and tour show stable LOD with no floating objects.
+## Graphics and performance controls
 
-## Migration/recovery
+- [x] Observe Display Refresh at 144 FPS in the isolated 1450 × 825 window.
+- [x] Select 30 FPS live; first candidate settled near the requested cap.
+- [x] Fix the discovered Auto-vs-30-target issue and cover it with an executable test.
+- [ ] Repeat the 30 FPS visual check on the rebuilt final candidate (the automated desktop exposed only WebView shell handles; no visual pass is claimed).
+- [ ] Exercise every fixed render scale and FPS option on the final candidate.
+- [ ] Exercise Eco/Balanced/High repeatedly while moving through the city.
+- [ ] Export final privacy-bounded diagnostics in each quality mode.
+- [ ] Repeat minimize/restore and confirm rendering stops/resumes on the final candidate.
 
-- [x] A v0.1.0 raw layout starts in Legacy mode unchanged.
-- [ ] Organized switch explains movement and can be cancelled.
-- [x] Confirmed switch creates a backup before saving.
-- [x] Restart preserves organized positions and building design.
-- [ ] Legacy switch works and retains the organized plan.
-- [ ] Corrupt organized JSON falls back without losing the legacy map.
-- [ ] Uninstall archives; reliable reinstall restores the same plot.
+## Resolution / Windows scaling matrix
 
-## Performance/stability
+- [ ] 1920 × 1080 at 100%, 125%, 150%, 175%, 200%.
+- [ ] 2560 × 1440 at 100%, 125%, 150%, 175%, 200%.
+- [ ] 3840 × 2160 at 100%, 125%, 150%, 175%, 200%.
+- [ ] Verify text, controls, panel bounds, aspect, selection, hover, camera input, and fullscreen for each available combination.
 
-- [ ] Capture diagnostics in Eco, Balanced, and High at 1920x1080 when available.
-- [ ] Move continuously through each district and run the tour.
-- [ ] Repeatedly refresh and change running processes.
-- [ ] Minimize for at least 60 seconds and restore.
-- [x] Run a 30-minute packaged soak. The exact candidate completed 180 samples with PASS; see `reports/v0.1.1-soak-result.json`.
-- [ ] Run an extended soak if time/hardware permits.
+## Stability
 
-## Clean machines
+- [ ] Repeated launch/close.
+- [ ] Repeated minimize/restore.
+- [ ] Rapid process activity changes.
+- [ ] Repeated district navigation, search, filters, quality, and scale changes.
+- [ ] 30-minute moving-camera run.
+- [ ] 60-minute idle run.
+- [ ] GPU context-loss recovery where practical.
+- [ ] Check mesh/light/building counts for growth.
 
-- [ ] Clean Windows 10 x64 installer, offline launch, uninstall.
-- [ ] Clean Windows 10 x64 portable extraction and offline launch.
-- [ ] Clean Windows 11 x64 installer, offline launch, uninstall.
-- [ ] Clean Windows 11 x64 portable extraction and offline launch.
+## Packaging and clean machines
 
-Clean-machine boxes must remain unchecked unless those machines were actually used.
+- [x] Verify installer, portable ZIP, source ZIP, and SHA-256 file.
+- [x] Extract portable and source packages and verify required contents.
+- [ ] Launch the production-identity portable package on a clean profile.
+- [x] Verify installer and portable executable are unsigned.
+- [ ] Verify the final package opens without a console window.
+- [ ] Windows 10 x64 clean-machine install/portable/offline/uninstall.
+- [ ] Windows 11 x64 clean-machine install/portable/offline/uninstall.
+
+Unchecked items must remain reported as unverified.

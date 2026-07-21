@@ -1,5 +1,7 @@
 # Road System
 
+> The v0.1.2 road topology remains compatible with v0.1.1; square-plot exclusion and current light rules are documented in [Road and Streetlight System](ROAD_AND_STREETLIGHT_SYSTEM.md).
+
 ## Generation
 
 `src/city/organizedCity.ts` generates the immutable road data before allocating buildings. Every road records its ID, type, endpoints, width, lane count, axis direction, reciprocal connections, and sidewalk/streetlight flags.

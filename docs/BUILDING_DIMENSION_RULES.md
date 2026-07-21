@@ -1,5 +1,7 @@
 # Building Dimension Rules
 
+> v0.1.2 uses the same logarithmic input with centralized global bounds and square-plot clamps. See [Building Size Mapping](BUILDING_SIZE_MAPPING.md).
+
 Permanent building dimensions use installed application size when Windows supplies a reliable `EstimatedSize` registry value. The value is bounded to 16 TB at the native boundary. Package entries and Win32 entries without a reported size use a documented neutral 256 MB default; AI City does not scan installation folders.
 
 ## Normalization

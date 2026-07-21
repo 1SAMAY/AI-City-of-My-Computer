@@ -2,6 +2,7 @@ import type { QualityName } from "../quality.js";
 
 export interface RenderQualityProfile {
   hardwareScaling: number;
+  autoRenderScale: number;
   glowEnabled: boolean;
   glowKernel: number;
   glowIntensity: number;
@@ -16,6 +17,7 @@ export interface RenderQualityProfile {
 export const RENDER_QUALITY_PROFILES: Record<QualityName, RenderQualityProfile> = {
   eco: {
     hardwareScaling: 1.65,
+    autoRenderScale: 0.6,
     glowEnabled: false,
     glowKernel: 16,
     glowIntensity: 0,
@@ -28,6 +30,7 @@ export const RENDER_QUALITY_PROFILES: Record<QualityName, RenderQualityProfile> 
   },
   balanced: {
     hardwareScaling: 1.2,
+    autoRenderScale: 0.83,
     glowEnabled: true,
     glowKernel: 20,
     glowIntensity: 0.65,
@@ -40,6 +43,7 @@ export const RENDER_QUALITY_PROFILES: Record<QualityName, RenderQualityProfile> 
   },
   high: {
     hardwareScaling: 1,
+    autoRenderScale: 1,
     glowEnabled: true,
     glowKernel: 32,
     glowIntensity: 0.72,

@@ -5,6 +5,7 @@ import { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
 import { SceneInstrumentation } from "@babylonjs/core/Instrumentation/sceneInstrumentation";
 import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
 import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
+import "@babylonjs/core/Lights/Shadows/shadowGeneratorSceneComponent";
 import { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGenerator";
 import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
@@ -18,6 +19,15 @@ import { cinematicPose } from "./navigation";
 import { RENDER_QUALITY_PROFILES } from "./config/renderQualityProfiles";
 import type { OrganizedCityPlan } from "./city/organizedCity";
 import { OrganizedEnvironment } from "./city/organizedRenderer";
+import {
+  AdaptiveRenderScaleGovernor,
+  FrameLimiter,
+  frameRateCap,
+  onePercentLowFps,
+  resolveRenderScale,
+  type FrameRateMode,
+  type RenderScaleMode,
+} from "./renderSettings";
 
 export type QualityMode = "eco" | "balanced" | "high";
 export type CameraMode = "fly" | "walk";
@@ -31,13 +41,21 @@ export interface CityApp {
 export interface CityRenderStats {
   currentFps: number;
   averageFps: number;
+  onePercentLowFps: number;
   frameTimeMs: number;
   drawCalls: number;
   activeMeshes: number;
+  visibleMeshes: number;
   activeLights: number;
+  shadowCasters: number;
   triangles: number;
   memoryMb: number | null;
   cityObjectCount: number;
+  renderScalePercent: number;
+  renderScaleMode: RenderScaleMode;
+  frameRateMode: FrameRateMode;
+  displayRefreshRate: number;
+  quality: QualityMode;
 }
 
 const COLORS: Record<string, Color3> = {
@@ -75,17 +93,30 @@ export class CityRenderer {
   private tourStartedAt = 0;
   private pulse = 0;
   private lastStatsAt = 0;
-  private readonly fpsHistory: number[] = [];
+  private lastRenderedAt = 0;
+  private readonly frameDurations: number[] = [];
   private glowBaseIntensity = 0.65;
   private quality: QualityMode = "balanced";
-  private readonly renderFrame = () => this.render();
+  private renderScaleMode: RenderScaleMode = "auto";
+  private frameRateMode: FrameRateMode = "display";
+  private renderScalePercent = 83;
+  private readonly frameLimiter = new FrameLimiter();
+  private readonly renderScaleGovernor = new AdaptiveRenderScaleGovernor();
+  private readonly renderFrame = () => {
+    const now = performance.now();
+    const cap = this.frameRateMode === "display"
+      ? null
+      : frameRateCap(this.frameRateMode, this.displayRefreshRate);
+    if (this.frameLimiter.shouldRender(now, cap)) this.render(now);
+  };
 
   constructor(
-    canvas: HTMLCanvasElement,
+    private readonly canvas: HTMLCanvasElement,
     private readonly onSelect: (id: string | null) => void,
     private readonly onStats: (stats: CityRenderStats) => void,
     private readonly onTourChange: (active: boolean) => void,
     organizedPlan: OrganizedCityPlan | null = null,
+    private readonly displayRefreshRate = 60,
   ) {
     this.organizedPlan = organizedPlan;
     this.engine = new Engine(canvas, true, {
@@ -145,7 +176,7 @@ export class CityRenderer {
     canvas.addEventListener("wheel", () => this.stopTour());
     window.addEventListener("keydown", () => this.stopTour());
 
-    window.addEventListener("resize", () => this.engine.resize());
+    window.addEventListener("resize", () => this.applyRenderScale());
     this.engine.runRenderLoop(this.renderFrame);
   }
 
@@ -214,7 +245,7 @@ export class CityRenderer {
   setQuality(mode: QualityMode): void {
     const profile = RENDER_QUALITY_PROFILES[mode];
     this.quality = mode;
-    this.engine.setHardwareScalingLevel(profile.hardwareScaling);
+    this.applyRenderScale();
     this.glow.isEnabled = profile.glowEnabled;
     this.glow.blurKernelSize = profile.glowKernel;
     this.glowBaseIntensity = profile.glowIntensity;
@@ -223,6 +254,30 @@ export class CityRenderer {
     this.organizedEnvironment?.setQuality(mode, this.camera.position);
     this.updateBuildingDetail();
     this.configureShadows(mode);
+  }
+
+  setRenderScale(mode: RenderScaleMode): void {
+    this.renderScaleMode = mode;
+    this.renderScaleGovernor.reset();
+    this.applyRenderScale();
+  }
+
+  setFrameRate(mode: FrameRateMode): void {
+    this.frameRateMode = mode;
+    this.frameLimiter.reset();
+    this.frameDurations.length = 0;
+    this.lastRenderedAt = 0;
+  }
+
+  adaptRenderScale(fps: number): boolean {
+    if (this.renderScaleMode !== "auto") return false;
+    const selectedCap = frameRateCap(this.frameRateMode, this.displayRefreshRate);
+    const targetFps = Math.min(60, selectedCap ?? 60);
+    const level = this.renderScaleGovernor.sample(fps, targetFps);
+    if (level === null) return false;
+    this.applyRenderScale();
+    console.info(`[AI City] Auto render scale level ${level}; average ${fps} FPS.`);
+    return true;
   }
 
   setReducedMotion(reduced: boolean): void {
@@ -270,7 +325,25 @@ export class CityRenderer {
     if (this.paused === paused) return;
     this.paused = paused;
     if (paused) this.engine.stopRenderLoop(this.renderFrame);
-    else this.engine.runRenderLoop(this.renderFrame);
+    else {
+      this.frameLimiter.reset();
+      this.lastRenderedAt = 0;
+      this.engine.runRenderLoop(this.renderFrame);
+    }
+  }
+
+  private applyRenderScale(): void {
+    const resolved = resolveRenderScale(
+      this.renderScaleMode,
+      this.quality,
+      this.canvas.clientWidth,
+      this.canvas.clientHeight,
+      window.devicePixelRatio,
+      this.renderScaleGovernor.currentLevel(),
+    );
+    this.renderScalePercent = resolved.percent;
+    this.engine.setHardwareScalingLevel(resolved.hardwareScaling);
+    this.engine.resize();
   }
 
   private createGround(plan: OrganizedCityPlan | null): void {
@@ -589,16 +662,21 @@ export class CityRenderer {
     this.camera.setTarget(target);
   }
 
-  private render(): void {
+  private render(now: number): void {
+    if (this.lastRenderedAt) {
+      this.frameDurations.push(now - this.lastRenderedAt);
+      if (this.frameDurations.length > 300) this.frameDurations.shift();
+    }
+    this.lastRenderedAt = now;
     if (this.tourActive) {
       const pose = this.organizedPlan
-        ? cinematicPose(performance.now() - this.tourStartedAt, {
+        ? cinematicPose(now - this.tourStartedAt, {
             radiusX: this.organizedPlan.bounds.halfWidth * 0.86,
             radiusZ: this.organizedPlan.bounds.halfDepth * 1.45,
             height: 155,
             targetY: 10,
           })
-        : cinematicPose(performance.now() - this.tourStartedAt);
+        : cinematicPose(now - this.tourStartedAt);
       this.camera.position.set(pose.x, pose.y, pose.z);
       this.camera.setTarget(new Vector3(0, pose.targetY, 0));
     }
@@ -609,29 +687,39 @@ export class CityRenderer {
     }
     this.organizedEnvironment?.update(this.camera.position);
     this.scene.render();
-    const now = performance.now();
     if (now - this.lastStatsAt > 1000) {
       this.lastStatsAt = now;
       this.updateBuildingDetail();
-      const currentFps = Math.round(this.engine.getFps());
-      this.fpsHistory.push(currentFps);
-      if (this.fpsHistory.length > 30) this.fpsHistory.shift();
+      const recent = this.frameDurations.slice(-60);
+      const fpsFor = (durations: number[]) => durations.length
+        ? Math.round(1000 / (durations.reduce((sum, value) => sum + value, 0) / durations.length))
+        : 0;
+      const currentFps = fpsFor(recent);
+      const activeMeshes = this.scene.getActiveMeshes().length;
       const memory = (performance as Performance & {
         memory?: { usedJSHeapSize: number };
       }).memory?.usedJSHeapSize;
       this.onStats({
         currentFps,
-        averageFps: Math.round(this.fpsHistory.reduce((sum, value) => sum + value, 0) / this.fpsHistory.length),
+        averageFps: fpsFor(this.frameDurations),
+        onePercentLowFps: onePercentLowFps(this.frameDurations),
         frameTimeMs: Number((this.instrumentation.frameTimeCounter.lastSecAverage || 1000 / Math.max(1, currentFps)).toFixed(2)),
         drawCalls: this.instrumentation.drawCallsCounter.current,
-        activeMeshes: this.scene.getActiveMeshes().length,
+        activeMeshes,
+        visibleMeshes: activeMeshes,
         activeLights: this.scene.lights.filter((light) => light.isEnabled()).length,
+        shadowCasters: this.shadowGenerator?.getShadowMap()?.renderList?.length ?? 0,
         triangles: Math.round(this.scene.getActiveIndices() / 3),
         memoryMb: memory ? Number((memory / 1024 / 1024).toFixed(1)) : null,
         cityObjectCount: this.scene.meshes.reduce(
           (count, mesh) => count + Math.max(1, mesh instanceof Mesh ? mesh.thinInstanceCount : 0),
           0,
         ),
+        renderScalePercent: this.renderScalePercent,
+        renderScaleMode: this.renderScaleMode,
+        frameRateMode: this.frameRateMode,
+        displayRefreshRate: this.displayRefreshRate,
+        quality: this.quality,
       });
     }
   }

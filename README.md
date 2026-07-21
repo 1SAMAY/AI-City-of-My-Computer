@@ -1,43 +1,48 @@
 # AI City of My Computer
 
-AI City turns installed Windows applications into a private, interactive cyberpunk city. Version 0.1.1 adds a deterministic organized-city layout while retaining the complete v0.1.0 renderer as a fallback.
-
-The application uses transparent rule-based classification, visualization, and performance decisions. It contains no machine-learning model, cloud AI, external AI API, login, telemetry, analytics, remote database, or runtime download.
+AI City turns installed Windows applications into a private, interactive cyberpunk city. Version 0.1.2 adds a separate square plot for every normal application while preserving the v0.1.1 organized grid, v0.1.0 legacy renderer, stable identities, discovery, monitoring, and release history.
 
 Publisher: **Samay**
 
 Platform: **Windows 10/11 x64**
 
-Current version: **0.1.1 (unsigned)**
+Current version: **0.1.2 (unsigned)**
 
-## Version 0.1.1 highlights
+AI City is fully offline. It has no cloud AI, machine-learning model, external AI API, login, telemetry, analytics, remote database, or runtime dependency download. Classification, visualization, and performance adaptation use transparent local rules.
 
-- Builds a connected city grid before placing applications: 416 straight road segments, 249 intersections, 160 blocks, and 1,264 application plots.
-- Places every organized building on a validated road-side plot with bounded setback, spacing, height, and road-facing entrance rotation.
-- Adds thin-instanced roads, sidewalks, curbs, lane markings, crosswalks, traffic signals, district signs, and 1,512 deterministic streetlight sites.
-- Uses reliable Win32 `EstimatedSize` metadata, when available, to calculate bounded building volume and height. Missing sizes use a documented neutral fallback.
-- Preserves saved building structure and plot across application updates. Uninstall archives the identity and plot; a reliable reinstall can restore it.
-- Updates process activity by changing existing materials only; it does not move buildings or rebuild roads.
-- Centralizes Eco, Balanced, and High quality profiles. Streetlights share meshes/materials and use at most 0, 4, or 8 nearby real lights.
-- Records privacy-bounded frame diagnostics, including moving-average FPS, frame time, draw calls, active meshes/lights, triangles, memory when WebView2 exposes it, and city-object count.
-- Stops rendering while minimized and reduces local process monitoring from 5 seconds to 30 seconds until restore.
-- Migrates only after an explicit confirmation and local backup. Invalid organized data safely falls back to the retained v0.1.0 layout.
+## Version 0.1.2 highlights
 
-The existing Win32/packaged discovery, conservative filtering, reliable-only process matching, application classification, search, filters, privacy modes, cameras, SQLite storage, backups, diagnostics, and offline boundary remain in place.
+- Keeps each road-bounded city block compact, with multiple clearly separated square plots inside it.
+- Assigns exactly one normal application building to each unique plot; every building remains independently selectable and retains its stable identity, activity, label, details, design seed, and saved logical plot.
+- Stores `gridX`, `gridZ`, center, road-facing side, entrance, occupancy, and application identity for v0.1.2 plots.
+- Adds thin-instanced plot surfaces, borders, and road-access paths without creating one mesh per plot.
+- Retains deterministic straight roads, intersections, sidewalks, curbs, markings, crosswalks, traffic props, district signs, and pooled streetlights from v0.1.1.
+- Keeps the v0.1.1 `organized-grid-v1` plan after migration and falls back to it if `separated-square-plots-v1` is invalid. The v0.1.0 layout remains another selectable fallback.
+- Adds live render-resolution modes: Auto, 50%, 67%, 75%, 85%, 100%, and Native.
+- Adds live frame-rate modes: 30, 60, 90, 120, 144, 165, 240, Display Refresh, and Unlimited.
+- Auto resolution uses quality, physical pixel count, moving-average FPS, sustained thresholds, and cooldowns. It never reacts to one slow frame or fights an intentional 30 FPS cap.
+- Expands privacy-bounded diagnostics with 1% low FPS, visible meshes, shadow casters, render scale, quality, FPS mode, and measured display refresh rate.
+- Improves high-DPI/large-display UI sizing with capped responsive rails and control sizes.
 
-## Organized layout behavior
+## City hierarchy
 
-Fresh profiles start with the organized grid. Existing v0.1.0 data remains on the legacy renderer until the user chooses **Organized grid** and confirms **Regenerate Organized City**. The transaction exports a backup, generates and validates in memory, saves only after success, and keeps the complete legacy layout for rollback.
+```text
+World
+└── District
+    └── Road-bounded city block
+        ├── Square plot → one application building
+        ├── Square plot → one application building
+        ├── Square plot → one application building
+        └── Square plot → one application building
+```
 
-The generator is deterministic for the same stable application identities and saved plan. Unknown processes stay Unknown; the layout layer never guesses identity or changes the native classification result.
+A normal plot is 9.5 × 9.5 world units. A normal block can contain a 4 × 2 plot grid. Landmark blocks remain reserved and never share a normal application plot. Roads are generated first; buildings then snap to free plots and face the connected road.
 
-Architecture details:
+## Migration and fallback
 
-- [City layout architecture](docs/CITY_LAYOUT_ARCHITECTURE.md)
-- [Road system](docs/ROAD_SYSTEM.md)
-- [Building dimension rules](docs/BUILDING_DIMENSION_RULES.md)
-- [Rendering and performance](docs/RENDERING_PERFORMANCE.md)
-- [Layout migration](docs/LAYOUT_MIGRATION.md)
+Fresh v0.1.2 profiles start with **Separated square plots v0.1.2**. Existing v0.1.1 profiles stay on **Organized grid v0.1.1** until the user chooses the new mode and confirms regeneration. AI City exports a local backup, generates and validates in memory, saves only after success, and retains both prior layout systems.
+
+If the separated plan is missing or invalid, AI City uses the retained v0.1.1 organized plan when valid, otherwise the v0.1.0 legacy layout. Opening v0.1.2 never silently repositions an existing city.
 
 ## System requirements
 
@@ -45,64 +50,51 @@ Architecture details:
 - Microsoft Edge WebView2 Runtime
 - WebGL 2-capable GPU recommended
 
-The release is unsigned because no code-signing certificate was supplied. Windows SmartScreen may warn. The installer does not download WebView2; repair or install WebView2 separately if the Windows runtime is missing or damaged.
+The release is unsigned because no code-signing certificate was supplied. Windows SmartScreen may warn. Verify the checksums before running a downloaded executable.
 
 ## Release files
 
-The `releases` directory contains:
+v0.1.2 files are isolated in `releases/v0.1.2` so the existing v0.1.1 artifacts and root checksum file remain unchanged:
 
-- `AI-City-of-My-Computer-Setup-v0.1.1.exe`
-- `AI-City-of-My-Computer-Portable-v0.1.1.zip`
-- `AI-City-of-My-Computer-Source-v0.1.1.zip`
+- `AI-City-of-My-Computer-Setup-v0.1.2.exe`
+- `AI-City-of-My-Computer-Portable-v0.1.2.zip`
+- `AI-City-of-My-Computer-Source-v0.1.2.zip`
 - `SHA256SUMS.txt`
 
-Verify the checksums before running a downloaded executable. See [release notes](RELEASE_NOTES.md) and the honest [test report](TEST_REPORT.md).
+See [release notes](RELEASE_NOTES.md), [test report](TEST_REPORT.md), and [build instructions](BUILD.md).
 
 ## Run from source
-
-Install Node.js 20 or newer, Rust stable with the MSVC toolchain, Microsoft C++ Build Tools/Windows SDK, and WebView2. Then run:
 
 ```powershell
 git clone https://github.com/1SAMAY/AI-City-of-My-Computer.git
 cd AI-City-of-My-Computer
 npm.cmd ci
+npm.cmd run check
 npm.cmd run tauri dev
 ```
 
-Build-time internet access may be needed for the approved Node, Rust, Tauri, Babylon.js, or Windows toolchain dependencies. The built application works offline.
-
-## Verify and build
-
-```powershell
-npm.cmd run check
-cargo test --manifest-path src-tauri/Cargo.toml live_inventory_smoke -- --ignored --nocapture
-npm.cmd run tauri build
-```
-
-Detailed, reproducible commands are in [BUILD.md](BUILD.md).
+Build-time internet access may be needed only for approved Node, Rust, Tauri, Babylon.js, or Windows toolchain dependencies. The built application works offline.
 
 ## Local data and privacy
 
-Settings and layouts are stored in `%APPDATA%\com.samay.aicity\ai-city.db`. SQLite is bundled; no database service is needed. Physically corrupt databases are renamed to `ai-city.corrupt-<timestamp>.db` before a clean local database is created.
+Settings and layouts are stored in `%APPDATA%\com.samay.aicity\ai-city.db`. SQLite is bundled; no database service is needed. Corrupt databases are quarantined locally before clean recovery.
 
-**Backup City** and **Export Diagnostics** write user-requested JSON files below `%APPDATA%\com.samay.aicity\exports`. Diagnostic exports exclude application names, publishers, versions, process names, and paths.
+**Backup City** and **Export Diagnostics** write user-requested files below the application data directory. Diagnostics exclude application names, publishers, versions, process names, and paths. Discovery is read-only; AI City cannot launch, uninstall, update, or modify an installed application or the registry.
 
-Discovery is read-only. AI City does not launch, uninstall, update, or alter installed applications or the registry.
+## Architecture documents
 
-## Repository map
-
-```text
-src/                    TypeScript UI, city planning, and Babylon renderer
-src-tauri/src/          Rust inventory, monitoring, storage, and exports
-docs/                   v0.1.1 audit, architecture, migration, and QA plans
-reports/                Current-PC evidence and historical milestone reports
-releases/               Installer, portable/source archives, and checksums
-scripts/                Build, release-integrity, clean-machine, and soak checks
-BUILD.md                Reproducible Windows build and packaging instructions
-TEST_REPORT.md          Honest v0.1.1 verification and limitations
-USER_GUIDE.md           End-user controls, migration, and privacy behavior
-```
+- [v0.1.2 code audit](docs/V0.1.2_CODE_AUDIT.md)
+- [v0.1.2 change plan](docs/V0.1.2_CHANGE_PLAN.md)
+- [separated plot architecture](docs/SEPARATED_BLOCK_ARCHITECTURE.md)
+- [city measurements](docs/CITY_MEASUREMENTS.md)
+- [roads and streetlights](docs/ROAD_AND_STREETLIGHT_SYSTEM.md)
+- [building size mapping](docs/BUILDING_SIZE_MAPPING.md)
+- [4K rendering](docs/4K_RENDERING.md)
+- [performance optimization](docs/PERFORMANCE_OPTIMIZATION.md)
+- [layout migration](docs/LAYOUT_MIGRATION.md)
+- [regression tests](docs/REGRESSION_TESTS.md)
+- [manual test checklist](docs/MANUAL_TEST_CHECKLIST.md)
 
 ## Source license status
 
-This repository is intended to remain private during initial development. No project source license has been selected, so the source is not licensed for redistribution. Select an appropriate open-source or source-available license before making the repository public. Third-party terms are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+This repository remains private during initial development. No project source license has been selected, so the source is not licensed for redistribution. Select an appropriate open-source or source-available license before making the repository public. Third-party terms are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

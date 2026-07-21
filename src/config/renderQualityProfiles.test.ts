@@ -4,7 +4,7 @@ function check(value: unknown, message: string): void {
   if (!value) throw new Error(message);
 }
 
-check(Object.keys(profiles).join(",") === "eco,balanced,high", "v0.1.1 must not add unprofiled Ultra mode");
+check(Object.keys(profiles).join(",") === "eco,balanced,high", "v0.1.2 must not add unprofiled Ultra mode");
 check(profiles.eco.realLightLimit === 0, "Eco streetlights must remain emissive-only");
 check(
   profiles.eco.realLightLimit < profiles.balanced.realLightLimit

@@ -1,43 +1,44 @@
 # Layout Migration and Rollback
 
-## Formats
+## Stored document
 
-v0.1.0 stored a raw map from stable application ID to building geometry. v0.1.1 recognizes that map as `legacy-v1` and does not silently move it.
+Schema version remains 2 for compatibility and can retain all generations:
 
-The v0.1.1 document is:
-
-```json
+```ts
 {
-  "schemaVersion": 2,
-  "layoutEngineVersion": "organized-grid-v1",
-  "activeEngine": "legacy",
-  "legacyLayout": {},
-  "organizedLayout": null
+  schemaVersion: 2,
+  layoutEngineVersion: "separated-square-plots-v1",
+  activeEngine: "legacy" | "organized" | "separated",
+  legacyLayout: Record<string, BuildingLayout>,
+  organizedLayout: OrganizedCityPlan | null,
+  separatedLayout: OrganizedCityPlan | null
 }
 ```
 
-The organized plan contains road/block/plot data plus active and archived application placements. `legacyLayout` remains present after migration for rollback.
+Old schema-v2 documents without `separatedLayout` still parse. Raw v0.1.0 maps still parse as legacy. Stored stable IDs, aliases, metadata-derived seeds, and prior locations are not renamed.
 
-## Confirmed regeneration transaction
+## No silent movement
 
-Selecting Organized Grid from a legacy city or pressing **Regenerate Organized City** performs these steps:
+- Fresh v0.1.2 profile: creates an empty separated plan before inventory reconciliation.
+- Existing v0.1.1 profile: remains active on `organized-grid-v1`.
+- Existing v0.1.0 raw map: remains legacy.
 
-1. Display an explanation that buildings will be repositioned and request confirmation.
-2. Export the current settings and full layout to the local exports folder.
-3. Generate a deterministic organized plan in memory.
-4. Validate topology, plots, buildings, bounds, orientation, and streetlights.
-5. Serialize and validate the versioned document again.
-6. Write the new layout to SQLite.
-7. Only after the write succeeds, update in-memory state and reload the renderer.
+Choosing an already stored engine only changes `activeEngine` and reloads. Creating separated data requires explicit confirmation because positions may change.
 
-If backup, generation, validation, or saving fails, the current document is not replaced. The app shows the error and continues with the existing city.
+## Confirmed transaction
 
-## Startup fallback
+1. Require a populated current inventory.
+2. Explain that application buildings may be repositioned.
+3. Require user confirmation.
+4. Export settings and the complete current layout document locally.
+5. Generate `separated-square-plots-v1` in memory, preferentially retaining logical plot IDs.
+6. Recompute only geometry that cannot fit the square plot.
+7. Validate the entire candidate.
+8. Write the new document only after successful validation.
+9. Reload on success.
 
-The parser accepts only supported schema/engine values and expected bounded arrays/records. A corrupt or invalid organized plan is discarded before Babylon receives it. The active engine becomes legacy, a warning is shown, and the retained legacy map is used.
+An exception before the database write leaves the active document unchanged. The old organized and legacy payloads remain in the new document after success.
 
-Users can choose **Legacy v0.1.0** at any time. This changes only `activeEngine`; the organized plan is retained for a later confirmed switch. SQLite corruption recovery remains the existing native behavior: quarantine the file and create a clean database without touching installed applications.
+## Startup recovery
 
-## Identity retention
-
-Migration copies stable IDs and does not alter discovery records. Organized refresh restores exact IDs first, then reliable `legacyIds`. Uninstall archives a placement. Reinstall reactivates the archived plot when it is still valid and available.
+Parsing validates organized and separated candidates independently. If requested separated data is rejected, the active engine becomes organized when its retained candidate is valid, otherwise legacy. Invalid data never reaches Babylon rendering. Notices describe the fallback; physically corrupt SQLite recovery remains handled by the existing native storage layer.

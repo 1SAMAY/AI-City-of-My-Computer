@@ -1,105 +1,106 @@
-# AI City of My Computer - User Guide
+# AI City of My Computer — User Guide
 
 ## Start
 
-Install the unsigned NSIS package or extract the portable ZIP and run `AI City of My Computer.exe`. The app scans installed applications and creates the city locally. No login or internet connection is required.
+Install the unsigned NSIS package or extract the portable ZIP and run `AI City of My Computer.exe`. No login or internet connection is required. The first launch explains privacy and controls; choose **Help & Privacy** or press `?` to reopen it.
 
-The first launch opens a privacy and controls guide. Choose **Help & Privacy** or press `?` to reopen it. All controls and application rows are reachable with `Tab`; the cyan outline shows keyboard focus. Press `/` to focus search and `R` to refresh when focus is not inside an input/select control.
+Fresh v0.1.2 profiles use separated square plots. Existing v0.1.1 profiles keep their organized city until you explicitly choose the new layout and confirm.
 
-Fresh profiles use the organized grid. Existing v0.1.0 profiles stay on their original layout until an organized regeneration is explicitly confirmed.
+## Move and select
 
-## Move through the city
-
-- `W`, `A`, `S`, `D`: fly forward, left, backward, and right.
+- `W`, `A`, `S`, `D`: move.
 - Drag in the city: look around.
 - Click a building or application row: select it and open details.
-- `Esc`: close selection or leave Walk mode.
+- `Esc`: close the selection or leave Walk mode.
+- `/`: focus search.
+- `R`: refresh inventory when focus is outside an input/select.
 
-Choose **Walk City** for first-person movement with gravity and collisions against the ground, application buildings, and city edges. Choose **Exit Walk Mode** or press `Esc` to return to free-fly.
+**Walk City** enables first-person gravity and collisions. **Start City Tour** runs a deterministic local orbit. Any navigation input stops the tour; Reduced motion disables it.
 
-Choose **Start City Tour** for a deterministic local cinematic orbit. Any keyboard, pointer, wheel, selection, or camera-mode input stops the tour. Reduced motion disables the tour.
+Every application building stays individually selectable. Square plot surfaces are decorative and not selectable, so they cannot hide a building pick.
 
-## Find and inspect applications
+## Find applications
 
-- **Search applications** filters the left list by the currently permitted label.
-- **District** filters by the existing local rule-based category.
-- **Active buildings only** shows applications with reliable process matches.
-- **Refresh City** performs a new installed-application scan.
+- **Search applications** filters the visible list.
+- **District** filters the existing rule-based application category.
+- **Active buildings only** shows reliable process matches.
+- **Refresh City** reads current installed-application metadata.
 
-AI City marks a building active only after reliable exact executable or unambiguous install-path evidence. Unmatched or ambiguous processes remain **Unknown**. The app never guesses identity.
+AI City marks activity only with reliable executable or unambiguous install-path evidence. Unmatched and ambiguous processes remain **Unknown**. It never guesses an identity.
 
-If process monitoring fails, stale active highlights/counts are cleared, the static city remains usable, and monitoring retries automatically.
+## City layout modes
 
-## Organized city
+- **Separated square plots v0.1.2:** multiple square plots inside each road-bounded block, exactly one normal app building per plot, visible spacing, road access, and deterministic grid coordinates.
+- **Organized grid v0.1.1:** the retained v0.1.1 rectangular plot plan and renderer behavior.
+- **Legacy v0.1.0:** the complete original renderer and saved placement.
 
-The **City layout** selector provides:
-
-- **Organized grid:** planned districts, connected roads, blocks, plot-aligned application buildings, sidewalks, crossings, traffic signals, and streetlights.
-- **Legacy v0.1.0:** the complete previous renderer and saved placement behavior.
-
-Switching an existing legacy city to **Organized grid**, or pressing **Regenerate Organized City**, displays a confirmation because buildings will be repositioned. On confirmation, AI City:
+Selecting a layout that is already saved simply reloads it. Generating **Separated square plots v0.1.2** displays a confirmation because buildings may be repositioned. AI City then:
 
 1. exports a local backup;
-2. generates the plan in memory;
-3. validates roads, plots, buildings, bounds, entrances, and streetlights;
-4. saves only after validation succeeds; and
-5. retains the legacy layout for rollback.
+2. generates the new plan in memory;
+3. validates roads, blocks, plots, buildings, identities, entrances, and streetlights;
+4. saves only after successful validation; and
+5. retains the v0.1.1 and v0.1.0 layouts.
 
-If backup, generation, validation, or saving fails, the current city remains active. Selecting **Legacy v0.1.0** later changes only the active renderer; it does not erase the organized plan.
+If generation or saving fails, the current city stays active. If saved separated data is invalid at startup, AI City uses the v0.1.1 organized plan when available, otherwise legacy.
 
-Every organized building is assigned to a road-side plot. Its entrance faces that road, and its permanent dimensions stay within the plot and district limits. Application updates preserve the saved structure and location. Uninstall archives the identity/plot locally; a reliable reinstall restores it when possible.
+Application updates preserve the plot and procedural design. Uninstall archives the building identity and former plot locally. A reliable reinstall restores that plot when possible. Refreshing inventory never rebuilds road meshes; activity sampling only changes existing building materials.
 
 ## Building size and activity
 
-When Windows reports reliable installed size for a Win32 application, AI City uses a bounded logarithmic scale to control footprint and height. Missing/packaged sizes use a neutral 256 MB design input; installation directories are not scanned.
+Reliable installed size is normalized logarithmically from 1 MB to 100 GB. It controls permanent height and footprint within central minimums, maximums, district limits, plot boundaries, and setbacks. Missing or invalid size uses a neutral 256 MB input. AI City never scans installation directories to invent a size.
 
-Installed size affects only a new permanent structure. Running state changes temporary lighting. AI City does not collect or invent CPU/memory values for permanent size, and a process update never moves a building or rebuilds the road network.
-
-The Gaming district contains the original procedural Neon Arena and Development contains the procedural Code Spire. All city geometry and materials are created locally from Babylon primitives; no copied game artwork or remote asset is used.
+Running state changes temporary light/material activity. CPU and memory are not used as permanent size inputs in v0.1.2.
 
 ## Graphics quality
 
-- **Eco:** 1.65 hardware scale, glow off, low building detail, emissive streetlights only, no shadows, 90-unit lamp range.
-- **Balanced:** 1.2 hardware scale, moderate glow/detail, at most four nearby real streetlights, no building shadows, 150-unit lamp range.
-- **High:** native scale, richer glow/detail, at most eight nearby real streetlights, 1024-pixel bounded shadows, 240-unit lamp range.
+- **Eco:** reduced Auto scale, low detail, glow off, no shadows, emissive-only streetlights.
+- **Balanced:** moderate Auto scale/detail and up to four nearby real streetlights.
+- **High:** higher Auto scale/detail, 1024 shadow map, and up to eight nearby real streetlights.
 
-There is no Ultra mode in v0.1.1.
+There is no Ultra mode. High is not chosen automatically without reliable GPU evidence.
 
-On a new profile, local RAM/processor counts select Eco below 8 GB RAM or four logical processors and Balanced otherwise. High is never selected automatically without reliable GPU evidence. A saved or manually chosen mode wins.
+## Render resolution
 
-While quality remains automatic, the rule-based governor uses moving-average FPS. It lowers one level after eight sustained samples below 45 FPS, restores one level after 30 samples at 55 FPS or higher, waits 15 samples after a change, and never exceeds the local hardware recommendation. Every automatic transition is logged. Selecting a quality mode makes it manual and disables adaptation.
+- **Auto (recommended):** selects a safe internal resolution using quality, physical pixel count, and sustained moving-average FPS.
+- **50%, 67%, 75%, 85%, 100%:** fixed fractions of the capped physical display resolution.
+- **Native display:** full reported device-pixel ratio, including values above the normal cap.
+
+Changes apply immediately. Auto lowers one step only after eight sustained samples below 87% of its target, restores one step after 30 samples at or above 97%, and waits 15 samples after changing. A 30 FPS cap uses 30—not 60—as its target.
+
+## Frame rate
+
+- Fixed: 30, 60, 90, 120, 144, 165, or 240 FPS.
+- **Display refresh (recommended):** follows browser animation frames and records an estimated display rate when frames are available.
+- **Unlimited:** adds no software cap. WebView2, the compositor, or display may still synchronize it. This mode can increase heat and power use.
+
+The setting applies live and animations remain time-based. Rendering stops completely while minimized or document-hidden.
 
 ## Privacy labels
 
-- **Full names:** shows application names and available metadata.
-- **Names on selection:** generic labels until selected.
+- **Full names:** application names and available metadata.
+- **Names on selection:** generic until selected.
 - **Generic labels:** hides names and publisher/version details.
 
-Privacy and quality settings are stored only on this PC. AI City has no telemetry, analytics, cloud API, login, or remote database.
+Settings are stored only on this PC. There is no telemetry, analytics, cloud API, login, or remote database.
 
 ## Backups and diagnostics
 
-**Backup City** writes settings plus complete active/archived layout data as local JSON. **Export Diagnostics** writes a bounded JSON report with counts, hardware summary, quality, FPS/frame metrics, draw calls, active mesh/light and triangle counts, memory when WebView2 exposes it, city-object count, and warnings.
+**Backup City** exports settings plus all active/archived layout engines as local JSON. **Export Diagnostics** writes counts, hardware summary, quality, FPS/average/1% low, frame time, draw calls, active/visible meshes, active lights, shadow casters, triangles, optional JS heap, city-object count, render scale, FPS mode, and warnings.
 
-Exports are written only after you request them below `%APPDATA%\com.samay.aicity\exports`. Diagnostics exclude application names, publishers, versions, process names, and paths.
-
-Version 0.1.1 does not include an in-app restore/import control. Keep backup JSON separately and do not edit `ai-city.db` while AI City is running.
-
-## Minimized behavior
-
-When minimized or document-hidden, the Babylon render loop stops and process monitoring changes from every 5 seconds to every 30 seconds. Rendering and normal monitoring resume after restore.
+Diagnostics exclude application names, publishers, versions, process names, and paths. v0.1.2 does not include an in-app restore/import control.
 
 ## Troubleshooting
 
-- **Application absent:** it may be a hidden system/helper component, lack a normal uninstall registration, or be a packaged component without a launch entry.
-- **Application not glowing:** the current process did not provide a reliable unambiguous match.
-- **Organized layout rejected:** AI City found invalid plan data and used the retained legacy renderer. Review the local notice/diagnostics and regenerate only after making a backup.
-- **No free plot:** switch to legacy and retain the saved data; the organized generator reports the capacity problem rather than overwriting a plot.
-- **Low frame rate:** select Eco and close other GPU-heavy applications.
-- **SmartScreen warning:** v0.1.1 is unsigned. Verify `SHA256SUMS.txt` before running it.
-- **Blank window:** repair or install Microsoft Edge WebView2 Runtime, then restart.
-- **Persistence recovery warning:** invalid JSON is archived locally; a physically corrupt database is preserved as `ai-city.corrupt-<timestamp>.db` before replacement.
+- **Application absent:** it may be an intentionally hidden system/helper component or lack a normal app registration.
+- **Application not active:** no reliable identity evidence matched its current process.
+- **Separated layout rejected:** the retained v0.1.1 or legacy renderer is active; review the notice/diagnostics before trying regeneration again.
+- **No free plot:** retain the saved city or use a fallback. The generator fails safely rather than sharing or overlapping a plot.
+- **Low frame rate:** use Auto resolution, Eco quality, or a lower fixed FPS cap.
+- **Text too small at 4K:** confirm Windows display scaling is configured; the UI also uses bounded large-display sizing.
+- **Blank window:** repair Microsoft Edge WebView2 Runtime.
+- **SmartScreen warning:** v0.1.2 is unsigned; verify `SHA256SUMS.txt`.
 
 ## Local data
 
-AI City stores settings and archived layouts in `%APPDATA%\com.samay.aicity\ai-city.db`. SQLite is bundled, so no database service or runtime download is required. The application reads Windows inventory/active-process metadata but cannot launch, modify, uninstall, or update applications.
+Production data is stored in `%APPDATA%\com.samay.aicity\ai-city.db`. SQLite is bundled. AI City reads Windows inventory and active-process metadata but cannot launch, modify, uninstall, or update other applications.

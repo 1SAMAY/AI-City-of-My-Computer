@@ -1,6 +1,6 @@
-# AI City of My Computer v0.1.1 - Organized City Update
+# AI City of My Computer v0.1.2 — Separated Square Plots Update
 
-Release date: **2026-07-20**
+Release date: **2026-07-21**
 
 Publisher: **Samay**
 
@@ -10,38 +10,50 @@ Signature: **Unsigned**
 
 ## What changed
 
-- Added an optional deterministic organized layout with connected straight roads, planned blocks, typed application plots, setbacks, and road-facing entrances.
-- Added procedural sidewalks, curbs, lane markings, crosswalks, traffic signals, district signs, and evenly spaced streetlights.
-- Added reliable installed-size-based building dimensions with logarithmic normalization and safe plot/district limits.
-- Added district-specific procedural building styles and quality/distance-controlled detail.
-- Centralized all city measurements and Eco/Balanced/High rendering profiles.
-- Added shared thin-instance street geometry, a capped nearby real-light pool, High-only bounded shadows, and incremental application updates.
-- Added moving-average frame diagnostics and cooldown-based rule-driven adaptive quality.
-- Added schema version 2 and `organized-grid-v1` with confirmation, backup, validation, save-after-success, and legacy rollback.
+Every normal application can now occupy its own clearly separated square plot. Several plots remain inside each larger road-bounded block, keeping the city dense and readable rather than assigning one oversized block to every app.
+
+Each v0.1.2 plot records a stable plot ID, application ID, logical grid coordinates, block/district, center, rotation, dimensions, maximum height, road-facing side, entrance, and occupancy. Buildings stay individually selectable and retain their own active state, label, details, procedural seed, and reinstall identity.
+
+The renderer adds plot pads, borders, and access paths through three shared thin-instance batches. Existing roads, sidewalks, curbs, markings, intersections, crosswalks, traffic props, district signs, and pooled streetlights remain. Streetlight generation excludes v0.1.2 plots and active entrances.
+
+New display controls apply immediately:
+
+- Render resolution: Auto, 50%, 67%, 75%, 85%, 100%, Native.
+- Frame rate: 30, 60, 90, 120, 144, 165, 240, Display Refresh, Unlimited.
+
+Auto resolution considers quality, physical pixel count, recent averaged FPS, and sustained thresholds. It changes one resolution step at a time, waits through a cooldown, and respects intentional low FPS caps. Unlimited can increase heat and power use and may still be synchronized by WebView2 or the display compositor.
+
+## Safe migration
+
+v0.1.1 is immutable. Its release tag, assets, and checksums are not replaced or republished.
+
+Existing v0.1.1 users remain on `organized-grid-v1` until they explicitly choose **Separated square plots v0.1.2** and confirm generation. AI City exports a local backup before generation, validates the candidate in memory, and saves only after success. The saved document retains:
+
+- the v0.1.0 legacy layout;
+- the v0.1.1 organized layout; and
+- the v0.1.2 separated-square plan.
+
+If the v0.1.2 plan fails validation, AI City falls back to the retained v0.1.1 organized plan, then to legacy if necessary. It does not silently overwrite a working city.
 
 ## Preserved behavior
 
-Application discovery, stable identities, conservative hidden-component filtering, Win32/packaged support, reliable-only process matching, Unknown handling, existing application classification, privacy modes, search/filters, selection/details, free-fly/walk/cinematic cameras, SQLite recovery, backup/diagnostic exports, minimized rendering suspension, and offline operation remain available.
-
-Existing v0.1.0 layouts are not silently repositioned. They stay on the legacy renderer until the user explicitly confirms organized regeneration. The legacy data remains embedded for rollback after migration.
+Win32 and packaged-app discovery, component hiding, stable identity, reliable-only process matching, Unknown behavior, rule-based classification, installed-size building mapping, search, filters, details, privacy modes, free-fly/walk/tour cameras, SQLite recovery, backups, diagnostics, minimized rendering suspension, and fully offline operation remain available.
 
 ## Distribution
 
-- `AI-City-of-My-Computer-Setup-v0.1.1.exe`
-- `AI-City-of-My-Computer-Portable-v0.1.1.zip`
-- `AI-City-of-My-Computer-Source-v0.1.1.zip`
+Files are under `releases/v0.1.2`:
+
+- `AI-City-of-My-Computer-Setup-v0.1.2.exe`
+- `AI-City-of-My-Computer-Portable-v0.1.2.zip`
+- `AI-City-of-My-Computer-Source-v0.1.2.zip`
 - `SHA256SUMS.txt`
 
-Verify SHA-256 checksums before running downloaded files. The installer and portable executable are unsigned because no code-signing certificate was supplied.
-
-## Privacy and AI statement
-
-AI City works completely offline after installation. Version 0.1.1 contains no machine-learning model, cloud AI, external AI API, login, telemetry, analytics, remote database, or runtime dependency download. Classification, visualization, activity, and quality decisions are local rule-based logic.
+The installer and executable are unsigned because no code-signing certificate was supplied. Verify SHA-256 checksums before use.
 
 ## Verification boundary
 
-Automated, packaged, visual, and stability checks are documented in `TEST_REPORT.md`. Dedicated clean Windows 10 and clean Windows 11 machines and a controlled 1920x1080 benchmark rig were unavailable; those results are explicitly unverified and are not claimed as passed.
+Automated source checks and an optimized isolated Windows 11 launch were executed. A clean-profile square-plot city and a live 30 FPS setting were observed on the development PC. Dedicated clean Windows 10/11 machines, controlled 1080p/1440p/4K displays, the full resolution/DPI matrix, 1,000-building Babylon runtime, and long v0.1.2 stability runs were not available and are not claimed as passed. See `TEST_REPORT.md`.
 
-## Source license status
+## Privacy and license
 
-The repository remains private and no project source license has been selected. The source is not licensed for redistribution. Select an appropriate open-source or source-available license before making the repository public.
+AI City contains no cloud AI, external AI API, machine-learning model, login, telemetry, analytics, remote database, or runtime download. The repository remains private and has no selected project source license; third-party licenses continue to apply.
