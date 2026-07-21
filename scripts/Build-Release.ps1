@@ -2,21 +2,21 @@ param([string]$ReleaseDirectory)
 
 $ErrorActionPreference = "Stop"
 $root = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot "..")).Path
-if (-not $ReleaseDirectory) { $ReleaseDirectory = Join-Path $root "releases" }
+$version = (Get-Content -Raw -LiteralPath (Join-Path $root "package.json") | ConvertFrom-Json).version
+if (-not $ReleaseDirectory) { $ReleaseDirectory = Join-Path $root "releases\v$version" }
 New-Item -ItemType Directory -Path $ReleaseDirectory -Force | Out-Null
 $release = (Resolve-Path -LiteralPath $ReleaseDirectory).Path
-$version = (Get-Content -Raw -LiteralPath (Join-Path $root "package.json") | ConvertFrom-Json).version
-if ($version -ne "0.1.1") { throw "Expected package version 0.1.1; found $version" }
+if ($version -ne "0.1.2") { throw "Expected package version 0.1.2; found $version" }
 
 $executable = Join-Path $root "src-tauri\target\release\ai-city.exe"
-$installer = Join-Path $root "src-tauri\target\release\bundle\nsis\AI City of My Computer_0.1.1_x64-setup.exe"
+$installer = Join-Path $root "src-tauri\target\release\bundle\nsis\AI City of My Computer_${version}_x64-setup.exe"
 foreach ($path in @($executable, $installer)) {
     if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Missing build output: $path" }
 }
 
-$installerName = "AI-City-of-My-Computer-Setup-v0.1.1.exe"
-$portableName = "AI-City-of-My-Computer-Portable-v0.1.1.zip"
-$sourceName = "AI-City-of-My-Computer-Source-v0.1.1.zip"
+$installerName = "AI-City-of-My-Computer-Setup-v$version.exe"
+$portableName = "AI-City-of-My-Computer-Portable-v$version.zip"
+$sourceName = "AI-City-of-My-Computer-Source-v$version.zip"
 $installerOutput = Join-Path $release $installerName
 $portableOutput = Join-Path $release $portableName
 $sourceOutput = Join-Path $release $sourceName
@@ -41,7 +41,7 @@ try {
 }
 
 if (Test-Path -LiteralPath $sourceOutput) { Remove-Item -LiteralPath $sourceOutput -Force }
-& git -C $root archive --format=zip --prefix="AI-City-of-My-Computer-v0.1.1/" --output=$sourceOutput HEAD -- . ":(exclude)releases"
+& git -C $root archive --format=zip --prefix="AI-City-of-My-Computer-v$version/" --output=$sourceOutput HEAD -- . ":(exclude)releases"
 if ($LASTEXITCODE -ne 0) { throw "git archive failed with exit code $LASTEXITCODE" }
 
 $checksumPath = Join-Path $release "SHA256SUMS.txt"

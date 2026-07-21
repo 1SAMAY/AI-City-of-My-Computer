@@ -4,7 +4,10 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-if (-not $ReleaseDirectory) { $ReleaseDirectory = Join-Path $PSScriptRoot "..\releases" }
+if (-not $ReleaseDirectory) {
+    $version = (Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot "..\package.json") | ConvertFrom-Json).version
+    $ReleaseDirectory = Join-Path $PSScriptRoot "..\releases\v$version"
+}
 if (-not $OutputPath) { $OutputPath = Join-Path $PSScriptRoot "..\reports\clean-machine-result.json" }
 if (-not [Environment]::Is64BitOperatingSystem) { throw "AI City requires 64-bit Windows." }
 $build = [Environment]::OSVersion.Version.Build
@@ -23,7 +26,8 @@ $result = [pscustomobject]@{
         "Install and launch without Node.js or Rust installed",
         "Launch portable executable without installation",
         "Confirm Win32 and packaged inventory plus reliable-only activity matching",
-        "Confirm organized layout, legacy fallback, cameras, search, filters, privacy, quality, backup, and diagnostics",
+        "Confirm separated square plots, v0.1.1/legacy fallbacks, cameras, search, filters, privacy, quality, backup, and diagnostics",
+        "Confirm render-scale and frame-rate options apply live at the target resolution and Windows scaling",
         "Confirm minimize stops rendering and restore resumes normally",
         "Disconnect networking and repeat launch",
         "Uninstall and confirm only AI City files are removed"

@@ -2,6 +2,32 @@
 
 All notable project changes are recorded here.
 
+## [0.1.2] - 2026-07-21
+
+### Added
+
+- `separated-square-plots-v1`, with one normal application per unique 9.5 × 9.5 square plot and up to eight normal plots per road-bounded block.
+- Logical plot coordinates, stable application assignment, road-facing side, center, entrance, occupancy, and validation metadata.
+- Thin-instanced square plot surfaces, borders, and occupied-plot access paths.
+- Auto, 50%, 67%, 75%, 85%, 100%, and Native live render-resolution modes.
+- 30/60/90/120/144/165/240 FPS, Display Refresh, and Unlimited live frame-rate modes.
+- 1% low FPS, visible-mesh, shadow-caster, render-scale, quality, display-rate, and FPS-mode diagnostics.
+- Sustained, cooldown-controlled Auto render scaling with cap-aware performance targets.
+- Square-plot, scale, validation, migration, fallback, frame-cap, and adaptive-resolution executable checks.
+
+### Changed
+
+- Fresh profiles start on the separated square-plot engine. Existing v0.1.1 profiles are not moved automatically.
+- Large-display UI rails and controls use bounded responsive sizing.
+- City validation now rejects invalid/zero geometry, overlapping blocks/plots, mismatched identities, road/plot collisions, and v0.1.2 streetlights inside plots or road lanes.
+- Release packaging writes to `releases/v0.1.2`, preserving every existing v0.1.1 artifact and checksum.
+
+### Preserved
+
+- The complete v0.1.1 organized plan and renderer path remain selectable and are the first fallback for a rejected v0.1.2 plan.
+- The complete v0.1.0 legacy layout remains selectable and retained in schema version 2.
+- Stable IDs, reinstall aliases, discovery, hidden-component rules, Unknown-process policy, cameras, selection, privacy, local SQLite persistence, minimized suspension, offline operation, and unsigned-release policy.
+
 ## [0.1.1] - 2026-07-20
 
 ### Added

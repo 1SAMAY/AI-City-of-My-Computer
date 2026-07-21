@@ -1,5 +1,7 @@
 # City Layout Architecture
 
+> v0.1.2 adds `separated-square-plots-v1` while retaining the architecture below. See [Separated Square Plot Architecture](SEPARATED_BLOCK_ARCHITECTURE.md) for the current one-app-per-square-plot extension.
+
 Version 0.1.1 adds an optional organized layout engine without removing the v0.1.0 engine.
 
 ## Data flow

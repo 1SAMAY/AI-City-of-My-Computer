@@ -1,5 +1,7 @@
 # Rendering and Performance
 
+> v0.1.2 adds live resolution/FPS controls and expanded metrics. See [4K Rendering](4K_RENDERING.md) and [Performance Optimization](PERFORMANCE_OPTIMIZATION.md).
+
 ## Quality profiles
 
 `src/config/renderQualityProfiles.ts` is the sole source for Eco, Balanced, and High render settings. There is no Ultra mode in v0.1.1.

@@ -1,72 +1,81 @@
 # Build Instructions
 
-## Supported build host
+## Build host
 
 - 64-bit Windows 10 or Windows 11
 - Node.js 20 or newer
 - Rust stable with the MSVC target
-- Microsoft C++ Build Tools and a Windows SDK
+- Microsoft C++ Build Tools and Windows SDK
 - Microsoft Edge WebView2 Runtime
 
-Internet access is allowed during setup only for approved Node, Rust, Tauri, Babylon.js, and Windows build dependencies. The finished application has no runtime dependency download. Tauri `webviewInstallMode` is `skip`.
+Build-time internet access is allowed only for approved Node, Rust, Tauri, Babylon.js, and Windows toolchain dependencies. The finished application has no runtime dependency download. Tauri uses `webviewInstallMode: "skip"`.
 
-## Obtain dependencies
+## Install and verify dependencies
 
 ```powershell
 git clone https://github.com/1SAMAY/AI-City-of-My-Computer.git
 cd AI-City-of-My-Computer
 npm.cmd ci
+npm.cmd run check
 ```
 
-`package-lock.json` and `src-tauri/Cargo.lock` pin the resolved dependency trees.
+`npm.cmd run check` runs the production TypeScript/Vite build, 13 frontend executable check groups, Rust unit tests, and Clippy with warnings denied. The current-Windows live inventory test is intentionally excluded from the default suite because it reads host state.
 
-## Source verification
+Run that smoke explicitly when appropriate:
 
 ```powershell
-npm.cmd run check
 cargo test --manifest-path src-tauri/Cargo.toml live_inventory_smoke -- --ignored --nocapture
 ```
-
-`npm.cmd run check` performs the production TypeScript/Vite build, 12 executable frontend checks, Rust unit tests, and Clippy with warnings denied. The ignored live-inventory smoke is explicit because it reads the current Windows installation.
 
 ## Optimized executable and installer
 
 ```powershell
-npm.cmd run tauri build -- --no-bundle
-npm.cmd run tauri build
+npm.cmd run tauri -- build --no-bundle
+npm.cmd run tauri -- build
 ```
 
 Outputs:
 
-- Optimized executable: `src-tauri\target\release\ai-city.exe`
-- Tauri NSIS installer: `src-tauri\target\release\bundle\nsis\AI City of My Computer_0.1.1_x64-setup.exe`
+- `src-tauri\target\release\ai-city.exe`
+- `src-tauri\target\release\bundle\nsis\AI City of My Computer_0.1.2_x64-setup.exe`
 
-The installer is unsigned unless publisher Samay provides a valid code-signing certificate.
+The installer is unsigned unless Samay supplies a valid code-signing certificate.
 
-## Assemble v0.1.1 release files
+## Isolated runtime test
 
-Commit the exact source intended for release, complete the optimized build, then run:
+The included test overlay uses identifier `com.samay.ai-city-organized-test`, separate from production data:
+
+```powershell
+npm.cmd run tauri -- build --config src-tauri/tauri.test.conf.json --no-bundle
+src-tauri\target\release\ai-city.exe
+```
+
+Do not claim this identifier as a clean-machine test. It is only for protecting `%APPDATA%\com.samay.aicity` during development.
+
+## Assemble v0.1.2
+
+Commit the exact source first because the source archive is generated from `HEAD`, then run:
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Build-Release.ps1
 ```
 
-The script creates:
+Outputs are isolated from v0.1.1 under `releases\v0.1.2`:
 
-- `releases\AI-City-of-My-Computer-Setup-v0.1.1.exe`
-- `releases\AI-City-of-My-Computer-Portable-v0.1.1.zip`
-- `releases\AI-City-of-My-Computer-Source-v0.1.1.zip`
-- `releases\SHA256SUMS.txt`
+- `AI-City-of-My-Computer-Setup-v0.1.2.exe`
+- `AI-City-of-My-Computer-Portable-v0.1.2.zip`
+- `AI-City-of-My-Computer-Source-v0.1.2.zip`
+- `SHA256SUMS.txt`
 
-The portable archive contains the optimized executable renamed to `AI City of My Computer.exe` plus README, build instructions, changelog, release notes, test report, user guide, and third-party notices. The source archive is produced from committed Git content, not from `node_modules`, `dist`, or Rust build output.
+The script does not overwrite the existing root v0.1.1 files or their checksum file.
 
-## Release verification
+## Verify release files
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Test-Release.ps1
 ```
 
-This verifies all required files and SHA-256 entries, extracts both ZIPs to safe temporary folders, checks the portable documentation/executable, checks source structure/version metadata, and records installer/portable Authenticode status.
+The test validates required files, exactly three SHA-256 entries, portable extraction/documents, source structure/version/exclusions, and Authenticode status.
 
 For a future clean Windows 10 or Windows 11 x64 machine:
 
@@ -74,12 +83,13 @@ For a future clean Windows 10 or Windows 11 x64 machine:
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Test-CleanMachine.ps1
 ```
 
+The script prepares a result record, but its listed manual checks still require a tester. Do not claim clean Windows coverage until those checks are actually completed.
+
 For a current-machine stability observation:
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Test-Soak.ps1 `
   -Executable .\src-tauri\target\release\ai-city.exe `
-  -Minutes 30
+  -Minutes 30 `
+  -OutputPath .\reports\v0.1.2-soak-result.json
 ```
-
-The clean-machine script prepares and records the test environment; its listed manual checks must still be performed by a tester. Do not claim clean Windows 10/11 coverage unless those checks were actually completed on those machines.
