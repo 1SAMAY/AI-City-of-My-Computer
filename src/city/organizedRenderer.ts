@@ -145,6 +145,11 @@ function roadVisuals(plan: OrganizedCityPlan): {
       alongRoad(road, trimmed.center, trimmed.length, city.sidewalkWidth, city.sidewalkHeight, -side),
       alongRoad(road, trimmed.center, trimmed.length, city.sidewalkWidth, city.sidewalkHeight, side),
     );
+    // Inset reflective strips delineate both sidewalk edges at night.
+    for (const sign of [-1,1]) {
+      markings.push(alongRoad(road, trimmed.center, trimmed.length, 0.095, 0.018,
+        sign * (road.width / 2 - 0.32), city.roadSurfaceHeight + 0.012));
+    }
     const curbOffset = road.width / 2 + city.curbWidth / 2;
     curbs.push(
       alongRoad(road, trimmed.center, trimmed.length, city.curbWidth, city.curbHeight, -curbOffset),
@@ -342,16 +347,17 @@ export class OrganizedEnvironment {
   private readonly plotBorderMesh?: Mesh;
   private readonly plotAccessMesh?: Mesh;
   private quality: QualityName = "balanced";
+  private parks: Mesh[] = [];
   private lastLightCell = "";
 
   constructor(private readonly scene: Scene, private plan: OrganizedCityPlan) {
     const errors = validateOrganizedCity(plan);
     if (errors.length) throw new Error(`Organized renderer rejected the city: ${errors.slice(0, 5).join("; ")}`);
 
-    const road = material(scene, "organized-road", "#07101b", "#01070d", "#15344a");
-    const pavement = material(scene, "organized-sidewalk", "#111b27", "#02101a", "#263b4a");
+    const road = material(scene, "organized-road", "#202837", "#070a12", "#15344a");
+    const pavement = material(scene, "organized-sidewalk", "#48576a", "#0b1724", "#263b4a");
     const curb = material(scene, "organized-curb", "#283544", "#06141e");
-    const marking = material(scene, "organized-marking", "#68d7ef", "#17839c");
+    const marking = material(scene, "organized-marking", "#ffe6ae", "#755631");
     const crossing = material(scene, "organized-crosswalk", "#b7dbe4", "#1a3942");
     const metal = material(scene, "organized-street-metal", "#111927", "#03101a", "#294d62");
     const lamp = material(scene, "organized-street-lamp", "#bdf8ff", "#4edcf8", "#ffffff");
@@ -403,6 +409,7 @@ export class OrganizedEnvironment {
       this.lights.push(point);
     }
     this.createDistrictSigns();
+    this.plantParks(plan);
   }
 
   setQuality(quality: QualityName, cameraPosition: Vector3): void {
@@ -415,6 +422,7 @@ export class OrganizedEnvironment {
     const errors = validateOrganizedCity(plan);
     if (errors.length) throw new Error(`Organized renderer rejected the update: ${errors.slice(0, 5).join("; ")}`);
     this.plan = plan;
+    this.plantParks(plan);
     if (this.plotPadMesh && this.plotBorderMesh && this.plotAccessMesh) {
       const visuals = squarePlotVisuals(plan);
       this.accents.forEach((mesh, id) => setInstances(mesh, visuals.accents.get(id) ?? []));
@@ -454,6 +462,42 @@ export class OrganizedEnvironment {
   dispose(): void {
     this.meshes.forEach((mesh) => mesh.dispose());
     this.lights.forEach((light) => light.dispose());
+  }
+
+  setDaylight(day: number): void {
+    const night = 1 - day;
+    (this.lampMesh.material as StandardMaterial).emissiveColor.set(0.1 + night * 0.9, 0.15 + night * 0.74, 0.18 + night * 0.55);
+    for (const light of this.lights) light.intensity = night * 0.72;
+  }
+
+  private plantParks(plan: OrganizedCityPlan): void {
+    if (plan.layoutEngineVersion !== "separated-square-plots-v1") return;
+    const lawns: InstanceTransform[] = [], trunks: InstanceTransform[] = [];
+    const crowns: InstanceTransform[] = [], benches: InstanceTransform[] = [];
+    for (const [i,p] of plan.plots.entries()) {
+      if (p.occupied || !p.allowedBuildingTypes.includes("application") || i % 7 !== 3) continue;
+      const {x,z} = p.position;
+      lawns.push({position:new Vector3(x,0.08,z),scale:new Vector3(8.6,0.1,8.6)});
+      for (const dx of [-2.4,2.4]) {
+        const dz = dx < 0 ? -1.9 : 1.9;
+        trunks.push({position:new Vector3(x+dx,1.1,z+dz),scale:new Vector3(0.34,2,0.34)});
+        crowns.push({position:new Vector3(x+dx,3,z+dz),scale:new Vector3(1.56,1.85+i%3*0.35,1.56)});
+      }
+      benches.push({position:new Vector3(x,0.41,z-2.7),scale:new Vector3(2.4,0.55,0.64)});
+    }
+    if (!this.parks.length) {
+      const canopy = MeshBuilder.CreateIcoSphere("tree canopies",{radius:1,subdivisions:1,flat:true},this.scene);
+      canopy.isPickable = false;
+      canopy.material = material(this.scene,"leaves","#268461","#073127");
+      this.parks = [
+        instanceBox(this.scene,"grass",lawns,material(this.scene,"lawn","#225544","#051d19")),
+        instanceBox(this.scene,"trunks",trunks,material(this.scene,"bark","#724832")),
+        canopy,
+        instanceBox(this.scene,"seats",benches,material(this.scene,"wood","#da964e","#432010")),
+      ];
+      this.meshes.push(...this.parks);
+    }
+    [lawns,trunks,crowns,benches].forEach((items,i)=>setInstances(this.parks[i],items));
   }
 
   private createDistrictSigns(): void {

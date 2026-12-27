@@ -6,7 +6,7 @@ $version = (Get-Content -Raw -LiteralPath (Join-Path $root "package.json") | Con
 if (-not $ReleaseDirectory) { $ReleaseDirectory = Join-Path $root "releases\v$version" }
 New-Item -ItemType Directory -Path $ReleaseDirectory -Force | Out-Null
 $release = (Resolve-Path -LiteralPath $ReleaseDirectory).Path
-if ($version -ne "0.1.2") { throw "Expected package version 0.1.2; found $version" }
+if ($version -ne "0.2.0") { throw "Expected package version 0.2.0; found $version" }
 
 $executable = Join-Path $root "src-tauri\target\release\ai-city.exe"
 $installer = Join-Path $root "src-tauri\target\release\bundle\nsis\AI City of My Computer_${version}_x64-setup.exe"

@@ -1,3 +1,4 @@
+import type { Traffic } from "./city/traffic";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { ActivityUpdate, applyActivity } from "./activity";
@@ -15,7 +16,7 @@ import {
   createLayoutDocument,
   parseLayoutDocument,
   serializeLayoutDocument,
-  type CityLayoutEngine,
+
   type LayoutDocumentV2,
 } from "./city/layoutDocument";
 import {
@@ -39,6 +40,8 @@ interface AppInfo {
 interface AppView extends AppInfo {
   active: boolean;
   matchedProcessCount: number;
+  memory?: number;
+  cpu?: number;
 }
 
 interface InventoryResult {
@@ -49,6 +52,7 @@ interface InventoryResult {
 }
 
 interface ActivityResult {
+  traffic: Traffic;
   updates: ActivityUpdate[];
   unknownProcessCount: number;
   sampledAt: number;
@@ -199,9 +203,9 @@ function applyLoadedLayout(raw: string | null): void {
   layout = layoutDocument.legacyLayout;
   layoutStorageFormat = parsed.source === "v2" ? "v2" : "legacy-v1";
   layoutWarnings = parsed.warnings;
-  if (!raw?.trim()) {
+  if (!raw?.trim() || layoutDocument.activeEngine !== "separated") {
     const emptyPlan = generateSeparatedSquareCity([]);
-    layoutDocument = createLayoutDocument(layout, null, "separated", emptyPlan);
+    layoutDocument = createLayoutDocument(layout, layoutDocument.organizedLayout, "separated", layoutDocument.separatedLayout ?? emptyPlan);
     layoutStorageFormat = "v2";
   }
 }
@@ -373,6 +377,7 @@ function renderDetails(): void {
   required("detail-publisher").textContent = reveal ? app.publisher || "Unknown publisher" : "Hidden by privacy mode";
   required("detail-version").textContent = reveal ? app.version || "Not reported" : "Hidden by privacy mode";
   required("detail-source").textContent = app.sourceType;
+  required("resources").textContent = app.active ? (app.cpu ?? 0).toFixed(1) + "% · " + Math.round((app.memory ?? 0)/1048576) + " MiB" : "—";
   required("detail-processes").textContent = String(app.matchedProcessCount);
 }
 
@@ -404,7 +409,7 @@ async function writeLocalExport(kind: "backup" | "diagnostics"): Promise<ExportR
     : {
         schemaVersion: 1,
         product: "AI City of My Computer",
-        version: "0.1.2",
+        version: "0.2.0",
         createdAt: new Date().toISOString(),
         platform: "Windows x64",
         inventory: {
@@ -449,44 +454,17 @@ async function persistLayoutDocument(document: LayoutDocumentV2): Promise<void> 
   layoutStorageFormat = "v2";
 }
 
-async function switchLayoutEngine(engine: CityLayoutEngine): Promise<void> {
-  if (engine === layoutDocument.activeEngine) return;
-  if (engine === "organized" && !layoutDocument.organizedLayout) {
-    await regenerateCity("organized");
-    return;
-  }
-  if (engine === "separated" && !layoutDocument.separatedLayout) {
-    await regenerateCity("separated");
-    return;
-  }
-  const next = createLayoutDocument(
-    layoutDocument.legacyLayout,
-    layoutDocument.organizedLayout,
-    engine,
-    layoutDocument.separatedLayout,
-  );
-  try {
-    await persistLayoutDocument(next);
-    window.location.reload();
-  } catch (error) {
-    required<HTMLSelectElement>("layout-engine").value = layoutDocument.activeEngine;
-    showNotice(`The city layout mode could not be saved. The current city is unchanged. ${String(error)}`, "error");
-  }
-}
-
 async function regenerateCity(engine: "organized" | "separated" = "separated"): Promise<void> {
   const separated = engine === "separated";
   const label = separated ? "Separated Square Plots City" : "v0.1.1 Organized City";
   if (!apps.length) {
     showNotice(`Refresh the city before generating the ${label}.`, "warning");
-    required<HTMLSelectElement>("layout-engine").value = layoutDocument.activeEngine;
     return;
   }
   const confirmed = window.confirm(
     `Regenerate ${label} will reposition application buildings. AI City will first export a local backup and will retain the current layout if generation or saving fails. Continue?`,
   );
   if (!confirmed) {
-    required<HTMLSelectElement>("layout-engine").value = layoutDocument.activeEngine;
     return;
   }
 
@@ -511,11 +489,10 @@ async function regenerateCity(engine: "organized" | "separated" = "separated"): 
     showNotice(`Backup saved to ${backup.path}. ${label} validated and saved.`);
     window.location.reload();
   } catch (error) {
-    required<HTMLSelectElement>("layout-engine").value = layoutDocument.activeEngine;
     showNotice(`${label} generation failed. The current layout was retained. ${String(error)}`, "error");
   } finally {
     button.disabled = false;
-    button.textContent = "REGENERATE SEPARATED CITY";
+    button.textContent = "REBUILD CITY";
   }
 }
 
@@ -573,7 +550,7 @@ async function refreshInventory(): Promise<void> {
     showNotice(
       result.warnings.length
         ? result.warnings.join(" ")
-        : `${apps.length} applications mapped into the ${layoutDocument.activeEngine} city.`,
+        : `${apps.length} applications mapped into Living City.`,
       result.warnings.length ? "warning" : "info",
     );
     await refreshActivity();
@@ -590,7 +567,12 @@ async function refreshActivity(): Promise<void> {
   if (!apps.length || sampleInFlight) return;
   sampleInFlight = true;
   try {
-    const result = await invoke<ActivityResult>("sample_activity");
+    const watch = required<HTMLSelectElement>("watch").value === "on";
+    const result = await invoke<ActivityResult>("sample_activity", { watch });
+    const t = result.traffic;
+    city.dispatch(t);
+    required("traffic").textContent = (t.io/1048576).toFixed(1) + " MiB I/O since last sample" +
+      (watch ? t.watching ? " · " + t.files.length + " new/growing files (max 12)" : " · Downloads unavailable" : "");
     unknownProcessCount = result.unknownProcessCount;
     const recovered = monitoringFailed;
     monitoringFailed = false;
@@ -604,6 +586,7 @@ async function refreshActivity(): Promise<void> {
   } catch (error) {
     unknownProcessCount = null;
     monitoringFailed = true;
+    required("traffic").textContent = "Activity unavailable";
     city.updateActivity(applyActivity(apps, []));
     required("unknown-count").textContent = "N/A";
     required("last-sample").textContent = "Unavailable";
@@ -618,7 +601,7 @@ async function refreshActivity(): Promise<void> {
 
 async function activityLoop(): Promise<void> {
   await refreshActivity();
-  window.setTimeout(() => void activityLoop(), paused ? 30_000 : 5_000);
+  window.setTimeout(() => void activityLoop(), paused ? 30_000 : 3_000);
 }
 
 function setPaused(value: boolean): void {
@@ -692,11 +675,9 @@ function bindControls(): void {
     }
   });
 
-  const layoutEngine = required<HTMLSelectElement>("layout-engine");
-  layoutEngine.value = layoutDocument.activeEngine;
-  layoutEngine.addEventListener("change", () => {
-    void switchLayoutEngine(layoutEngine.value as CityLayoutEngine);
-  });
+  const sky = required<HTMLSelectElement>("sky");
+  sky.onchange = () => city.sky = sky.value;
+  required("overview").onclick = () => { setCameraMode("fly"); city.overview(); };
 
   const privacy = required<HTMLSelectElement>("privacy");
   privacy.value = settings.privacy;
@@ -815,7 +796,7 @@ async function start(): Promise<void> {
   await bindWindowState();
   await refreshInventory();
   if (persistenceNotice) showNotice(persistenceNotice, "warning");
-  void activityLoop();
+  window.setTimeout(() => void activityLoop(), 3000);
 }
 
 window.addEventListener("DOMContentLoaded", () => {

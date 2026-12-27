@@ -15,7 +15,7 @@
       <header class="topbar">
         <div class="brand" aria-label="AI City of My Computer">
           <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
-          <span><strong>AI CITY</strong><small>OF MY COMPUTER / 0.1.2</small></span>
+          <span><strong>AI CITY</strong><small>LIVING CITY / 0.2.0</small></span>
         </div>
         <div class="system-strip" aria-label="Live city status">
           <span><b id="app-count">0</b> BUILDINGS</span>
@@ -54,14 +54,13 @@
 
         <section class="rail-section settings-section">
           <p class="eyebrow">LOCAL SETTINGS</p>
-          <label>
-            <span>City layout</span>
-            <select id="layout-engine">
-              <option value="legacy">Legacy v0.1.0</option>
-              <option value="organized">Organized grid v0.1.1</option>
-              <option value="separated">Separated square plots v0.1.2</option>
-            </select>
-            <small>Switching renderers reloads the local city.</small>
+          <label><span>Sky lighting</span>
+            <select id="sky"><option value="cycle">Day / night · 6 min</option><option value="night">Night</option><option value="day">Day</option></select>
+          </label>
+          <label><span>File activity</span>
+            <select id="watch"><option value="off">Process I/O only</option><option value="on">Also watch Downloads</option></select>
+            <small id="traffic">Waiting for a sample…</small>
+            <small>Bike &lt; 1 MiB · Truck ≥ 64 MiB · Car otherwise. Traffic also represents general I/O.</small>
           </label>
           <label>
             <span>Graphics quality</span>
@@ -112,9 +111,10 @@
             <span>Reduced motion</span>
             <input id="reduced-motion" type="checkbox" />
           </label>
+          <button id="overview" type="button" class="secondary-action">CITY MAP</button>
           <button id="camera-mode" class="secondary-action" type="button" aria-pressed="false">WALK CITY</button>
           <button id="tour-mode" class="secondary-action" type="button" aria-pressed="false">START CITY TOUR</button>
-          <button id="regenerate-city" class="secondary-action" type="button">REGENERATE SEPARATED CITY</button>
+          <button id="regenerate-city" class="secondary-action" type="button">REBUILD CITY</button>
           <div class="data-actions" aria-label="Local data tools">
             <button id="backup-city" class="text-action" type="button">BACKUP CITY</button>
             <button id="export-diagnostics" class="text-action" type="button">EXPORT DIAGNOSTICS</button>
@@ -159,6 +159,7 @@
             <div><dt>Publisher</dt><dd id="detail-publisher"></dd></div>
             <div><dt>Version</dt><dd id="detail-version"></dd></div>
             <div><dt>Source</dt><dd id="detail-source"></dd></div>
+            <div><dt>CPU · RAM</dt><dd id="resources"></dd></div>
             <div><dt>Matched processes</dt><dd id="detail-processes"></dd></div>
           </dl>
           <div class="safety-note"><strong>READ-ONLY</strong><p>AI City observes metadata and activity. It cannot modify or control this application.</p></div>
@@ -185,7 +186,7 @@
         <li>Processes without reliable identity evidence always remain Unknown.</li>
       </ul>
       <p>No cloud AI, login, telemetry, analytics, or remote database is used.</p>
-      <p><strong>Version 0.1.2</strong> · Separated Square Plots Update · Published by Samay · unsigned build</p>
+      <p><strong>Version 0.2.0</strong> · Living City · Published by Samay · unsigned build</p>
       <button id="finish-onboarding" class="primary-action" type="button">ENTER MY CITY</button>
     </dialog>
   </body>

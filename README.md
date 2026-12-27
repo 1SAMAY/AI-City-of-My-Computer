@@ -1,4 +1,14 @@
-# AI City of My Computer
+# AI City of My Computer · Living City v0.2.0 preview
+
+This Windows preview presents one city. Choose City Map, free flight, Walk City or the cinematic tour. WASD moves and dragging rotates the view. Sky lighting cycles over six minutes or stays at day or night. Reduced motion stops traffic and the automatic sky cycle.
+
+Installed size shapes each building where available. Running apps light up. Above 5% CPU the windows brighten further. Select an app for estimated CPU and summed process memory. The first CPU sample needs a baseline. Unmatched processes contribute only to aggregate activity.
+
+Every three seconds the app samples process I/O. Traffic represents activity, including ordinary program reads and writes. It cannot prove an upload, download or route between apps. Optional Downloads monitoring compares file sizes directly inside %USERPROFILE%\Downloads (up to 4096 entries, no subfolders). Names are held in memory for comparison only. New or growing files generate up to 12 signals per sample, largest first. Renames or preallocation can also trigger signals. Bikes represent files below 1 MiB, trucks from 64 MiB, and cars in between. Traffic is capped at 5, 12 or 22 vehicles according to quality. No file contents are read.
+
+Use npm ci, npm run tauri dev for development. Verify with npm run test:frontend, node scripts/test-traffic.cjs, npm run build and cargo test --manifest-path src-tauri/Cargo.toml. The preview uses the existing app data directory. Back up saved layouts before switching versions.
+
+## Historical v0.1.2 documentation
 
 AI City turns installed Windows applications into a private, interactive cyberpunk city. Version 0.1.2 adds a separate square plot for every normal application while preserving the v0.1.1 organized grid, v0.1.0 legacy renderer, stable identities, discovery, monitoring, and release history.
 

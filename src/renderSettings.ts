@@ -94,7 +94,7 @@ export class FrameLimiter {
     const interval = 1000 / cap;
     if (this.lastFrameAt && now - this.lastFrameAt < interval - 0.5) return false;
     this.lastFrameAt = this.lastFrameAt
-      ? now - ((now - this.lastFrameAt) % interval)
+      ? this.lastFrameAt + Math.floor((now - this.lastFrameAt + 0.5) / interval) * interval
       : now;
     return true;
   }

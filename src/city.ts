@@ -1,3 +1,5 @@
+import { Fleet, type Traffic } from "./city/traffic";
+import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { Engine } from "@babylonjs/core/Engines/engine";
 import { PointerEventTypes } from "@babylonjs/core/Events/pointerEvents";
@@ -61,6 +63,12 @@ export interface CityRenderStats {
 import { COLORS } from "./city/palette.js";
 
 export class CityRenderer {
+  sky = "cycle";
+  private readonly fleet: Fleet;
+  private readonly windows = new Map<string,DynamicTexture>();
+  private cycleTime = 0;
+  private home: Vector3 | null = null;
+  private lastSky = -1;
   private readonly engine: Engine;
   private readonly scene: Scene;
   private readonly camera: FreeCamera;
@@ -71,6 +79,7 @@ export class CityRenderer {
   private shadowGenerator: ShadowGenerator | null = null;
   private readonly buildings = new Map<string, Mesh>();
   private readonly appCategories = new Map<string, string>();
+  private readonly busy = new Set<string>();
   private readonly activeIds = new Set<string>();
   private readonly materials = new Map<string, StandardMaterial>();
   private readonly buildingDetails = new Map<string, Mesh[]>();
@@ -150,6 +159,7 @@ export class CityRenderer {
 
     this.glow = new GlowLayer("city-glow", this.scene, { blurKernelSize: 24 });
     this.glow.intensity = 0.65;
+    this.fleet = new Fleet(this.scene);
     this.createGround(organizedPlan);
     this.organizedEnvironment = organizedPlan
       ? new OrganizedEnvironment(this.scene, organizedPlan)
@@ -206,6 +216,20 @@ export class CityRenderer {
       this.appCategories.set(app.id, app.category);
       if (app.active) this.activeIds.add(app.id);
     }
+    if (!this.home && this.organizedPlan && apps.length) {
+      const density = new Map<string,number>();
+      for (const plot of this.organizedPlan.plots) {
+        if (plot.occupied && plot.applicationId) {
+          density.set(plot.blockId, (density.get(plot.blockId) ?? 0) + 1);
+        }
+      }
+      const best = [...density].sort((a,b)=>b[1]-a[1])[0];
+      const block = this.organizedPlan.blocks.find(b=>b.blockId === best?.[0]);
+      if (block) {
+        this.home = new Vector3(block.position.x,9,block.position.z);
+        if (!this.tourActive && this.cameraMode === "fly") this.setCameraMode("fly");
+      }
+    }
     this.updateBuildingDetail();
     this.updateMaterials();
   }
@@ -216,8 +240,10 @@ export class CityRenderer {
     this.organizedPlan = plan;
   }
 
-  updateActivity(updates: Array<{ id: string; active: boolean }>): void {
+  updateActivity(updates: Array<{ id: string; active: boolean; cpu?: number }>): void {
+    this.busy.clear();
     for (const update of updates) {
+      if (update.active && (update.cpu ?? 0) >= 5) this.busy.add(update.id);
       if (update.active) this.activeIds.add(update.id);
       else this.activeIds.delete(update.id);
     }
@@ -241,10 +267,42 @@ export class CityRenderer {
     this.glow.blurKernelSize = profile.glowKernel;
     this.glowBaseIntensity = profile.glowIntensity;
     this.glow.intensity = profile.glowIntensity;
-    this.scene.fogDensity = profile.fogDensity;
+    this.scene.fogDensity = Math.min(0.00065, profile.fogDensity);
     this.organizedEnvironment?.setQuality(mode, this.camera.position);
     this.updateBuildingDetail();
     this.configureShadows(mode);
+  }
+
+  overview(): void {
+    this.stopTour();
+    const bounds = this.organizedPlan?.bounds;
+    const aspect = this.engine.getRenderWidth()/Math.max(1,this.engine.getRenderHeight());
+    const altitude = Math.max(bounds?.halfDepth ?? 250,(bounds?.halfWidth ?? 600)/aspect) / Math.tan(this.camera.fov/2);
+    this.camera.position.set(0,altitude*1.08,-0.1);
+    this.camera.setTarget(Vector3.Zero());
+  }
+
+  dispatch(sample: Traffic): void {
+    if (!this.organizedPlan || this.reducedMotion || this.paused) return;
+    const forward = this.camera.getDirection(new Vector3(0,0,1));
+    const distance = Math.min(1000, this.camera.position.y / Math.max(0.15,-forward.y));
+    const center = this.camera.position.add(forward.scale(distance));
+    this.fleet.dispatch(sample,this.organizedPlan.roads,center,
+      this.quality === "eco" ? 5 : this.quality === "balanced" ? 12 : 22);
+  }
+
+  private lighting(dt: number): void {
+    if (!this.reducedMotion && this.sky === "cycle") this.cycleTime += dt;
+    const day = this.sky === "day" ? 1 : this.sky === "night" ? 0 :
+      (1 - Math.cos(this.cycleTime * Math.PI / 180)) / 2;
+    if (Math.abs(day-this.lastSky)<0.002) return;
+    this.lastSky = day;
+    const dusk = 4 * day * (1-day);
+    this.scene.clearColor.set(0.012+0.37*day+0.24*dusk,0.024+0.65*day,0.067+0.82*day,1);
+    this.scene.fogColor.set(this.scene.clearColor.r,this.scene.clearColor.g,this.scene.clearColor.b);
+    this.directional.intensity = 0.25 + day*1.25;
+    this.directional.diffuse.set(0.55+0.45*day+0.25*dusk,0.69+0.26*day,0.94-0.24*dusk);
+    this.organizedEnvironment?.setDaylight(day);
   }
 
   setRenderScale(mode: RenderScaleMode): void {
@@ -284,10 +342,18 @@ export class CityRenderer {
     this.camera.checkCollisions = walking;
     this.camera.speed = walking ? 0.75 : 2.2;
     if (walking) {
+      if (this.home) {
+        this.camera.position.set(this.home.x - 16, 2.2, this.home.z - 21);
+        this.camera.setTarget(new Vector3(this.home.x, 5, this.home.z - 16));
+        return;
+      }
       this.camera.position.set(0, 2.2, this.organizedPlan ? -80 : -45);
       this.camera.setTarget(new Vector3(0, 2.2, this.organizedPlan ? -45 : -20));
     } else {
-      if (this.organizedPlan) {
+      if (this.home) {
+        this.camera.position.copyFrom(this.home).addInPlace(new Vector3(33,32,-49));
+        this.camera.setTarget(this.home);
+      } else if (this.organizedPlan) {
         this.camera.position.set(0, 290, -420);
         this.camera.setTarget(new Vector3(0, 8, -90));
       } else {
@@ -609,7 +675,30 @@ export class CityRenderer {
     this.buildingDetails.delete(id);
   }
 
-  private material(category: string, state: "idle" | "active" | "selected"): StandardMaterial {
+  private facade(active: boolean): DynamicTexture {
+    const key = active ? "lit" : "dark";
+    const cached = this.windows.get(key);
+    if (cached) return cached;
+    const texture = new DynamicTexture(key,{width:128,height:256},this.scene,true);
+    const ctx = texture.getContext();
+    ctx.fillStyle = "#091526";
+    ctx.fillRect(0,0,128,256);
+    for (let row=0; row<16; row++) {
+      for (let col=0; col<8; col++) {
+        const seed = (row*37 + col*17 + row*col*13)%23;
+        ctx.fillStyle = active && seed<17 ? seed<5 ? "#ffdaa0" : "#c6f5ff"
+          : seed<6 ? "#557799" : "#294967";
+        ctx.fillRect(col*16+2,row*16+2,13,10);
+      }
+      ctx.fillStyle = row%4 === 0 ? "#8397b4" : "#1a2e46";
+      ctx.fillRect(0,row*16+13,128,2);
+    }
+    texture.update();
+    this.windows.set(key,texture);
+    return texture;
+  }
+
+  private material(category: string, state: "idle" | "active" | "busy" | "selected"): StandardMaterial {
     const key = `${category}:${state}`;
     const existing = this.materials.get(key);
     if (existing) return existing;
@@ -617,20 +706,26 @@ export class CityRenderer {
     const color = COLORS[category] ?? COLORS.Other;
     const organized = this.organizedPlan !== null;
     const emissiveScale = organized
-      ? state === "idle" ? 0.06 : state === "active" ? 0.32 : 0.48
+      ? state === "idle" ? 0.06 : state === "active" ? 0.19 : 0.33
       : state === "idle" ? 0.08 : state === "active" ? 0.8 : 1.15;
     const material = new StandardMaterial(key, this.scene);
     material.diffuseColor = color.scale(state === "idle" ? 0.14 : organized ? 0.22 : 0.35);
     material.emissiveColor = color.scale(emissiveScale);
     material.specularColor = color.scale(0.75);
-    if (state === "idle") material.alpha = 0.88;
+    if (organized) {
+      material.diffuseTexture = this.facade(state !== "idle");
+      material.emissiveTexture = material.diffuseTexture;
+      material.diffuseColor = new Color3(0.49,0.55,0.62);
+      material.emissiveColor = color.scale(emissiveScale).add(Color3.White().scale(
+        state === "idle" ? 0.12 : state === "active" ? 0.26 : state === "busy" ? 0.51 : 0.37));
+    } else if (state === "idle") material.alpha = 0.88;
     this.materials.set(key, material);
     return material;
   }
 
   private updateMaterials(): void {
     for (const [id, mesh] of this.buildings) {
-      const state = id === this.selectedId ? "selected" : this.activeIds.has(id) ? "active" : "idle";
+      const state = id === this.selectedId ? "selected" : this.busy.has(id) ? "busy" : this.activeIds.has(id) ? "active" : "idle";
       mesh.material = this.material(this.appCategories.get(id) ?? "Other", state);
       const details = this.buildingDetails.get(id);
       if (details) {
@@ -654,6 +749,9 @@ export class CityRenderer {
   }
 
   private render(now: number): void {
+    const dt = this.lastRenderedAt ? Math.min(0.1,(now-this.lastRenderedAt)/1000) : 0;
+    this.lighting(dt);
+    this.fleet.tick(dt,this.reducedMotion);
     if (this.lastRenderedAt) {
       this.frameDurations.push(now - this.lastRenderedAt);
       if (this.frameDurations.length > 300) this.frameDurations.shift();

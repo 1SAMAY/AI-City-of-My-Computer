@@ -2,6 +2,7 @@ mod exports;
 mod hardware;
 mod inventory;
 mod storage;
+mod traffic;
 
 use exports::ExportResult;
 use hardware::HardwareProfile;
@@ -45,14 +46,14 @@ async fn refresh_inventory(state: State<'_, AppState>) -> Result<InventoryResult
 }
 
 #[tauri::command]
-async fn sample_activity(state: State<'_, AppState>) -> Result<ActivityResult, String> {
+async fn sample_activity(state: State<'_, AppState>, watch: bool) -> Result<ActivityResult, String> {
     let apps = state
         .inventory
         .read()
         .map_err(|_| "Inventory state is unavailable".to_string())?
         .clone();
 
-    tauri::async_runtime::spawn_blocking(move || inventory::sample_activity(&apps))
+    tauri::async_runtime::spawn_blocking(move || inventory::sample_activity(&apps, watch))
         .await
         .map_err(|error| format!("Activity worker failed: {error}"))
 }

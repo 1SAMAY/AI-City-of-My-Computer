@@ -67,12 +67,15 @@ pub struct ActivityUpdate {
     id: String,
     active: bool,
     matched_process_count: usize,
+    cpu: f32,
+    memory: u64,
 }
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ActivityResult {
     updates: Vec<ActivityUpdate>,
+    traffic: crate::traffic::Traffic,
     unknown_process_count: usize,
     sampled_at: u64,
 }
@@ -116,10 +119,16 @@ pub fn discover_inventory() -> DiscoveredInventory {
     }
 }
 
-pub fn sample_activity(apps: &[AppRecord]) -> ActivityResult {
+pub fn sample_activity(apps: &[AppRecord], watch: bool) -> ActivityResult {
     let mut counts = vec![0usize; apps.len()];
     let mut unknown_process_count = 0;
-    let mut system = System::new();
+    // Reuse process histories so CPU deltas have a previous sample.
+    static SYSTEM: std::sync::LazyLock<std::sync::Mutex<System>> =
+        std::sync::LazyLock::new(|| std::sync::Mutex::new(System::new()));
+    let mut system = SYSTEM.lock().unwrap_or_else(|e| e.into_inner());
+    let cores = std::thread::available_parallelism().map_or(1, |n| n.get()) as f32;
+    let mut cpu = vec![0.0f32; apps.len()];
+    let mut memory = vec![0u64; apps.len()];
     system.refresh_processes(ProcessesToUpdate::All, true);
 
     for process in system.processes().values() {
@@ -132,9 +141,12 @@ pub fn sample_activity(apps: &[AppRecord]) -> ActivityResult {
             continue;
         };
         counts[index] += 1;
+        cpu[index] += process.cpu_usage() / cores;
+        memory[index] = memory[index].saturating_add(process.memory());
     }
 
     ActivityResult {
+        traffic: crate::traffic::sample(&system, watch),
         updates: apps
             .iter()
             .enumerate()
@@ -142,6 +154,8 @@ pub fn sample_activity(apps: &[AppRecord]) -> ActivityResult {
                 id: app.info.id.clone(),
                 active: counts[index] > 0,
                 matched_process_count: counts[index],
+                cpu: cpu[index].clamp(0.0,100.0),
+                memory: memory[index],
             })
             .collect(),
         unknown_process_count,
@@ -898,7 +912,7 @@ mod tests {
             discovered.warnings
         );
         assert!(!discovered.records.is_empty());
-        let activity = sample_activity(&discovered.records);
+        let activity = sample_activity(&discovered.records, false);
         let active = activity
             .updates
             .iter()
