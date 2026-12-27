@@ -1,3 +1,4 @@
+import { COLORS } from "./palette.js";
 import "@babylonjs/core/Meshes/thinInstanceMesh";
 import { PointLight } from "@babylonjs/core/Lights/pointLight";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
@@ -57,6 +58,8 @@ function matrix(transform: InstanceTransform): Matrix {
 }
 
 function setInstances(mesh: Mesh, transforms: InstanceTransform[]): void {
+  mesh.setEnabled(transforms.length > 0);
+  if (!transforms.length) return;
   const buffer = new Float32Array(transforms.length * 16);
   transforms.forEach((transform, index) => matrix(transform).copyToArray(buffer, index * 16));
   mesh.thinInstanceSetBuffer("matrix", buffer, 16, true);
@@ -224,13 +227,15 @@ function roadVisuals(plan: OrganizedCityPlan): {
 
 function squarePlotVisuals(plan: OrganizedCityPlan): {
   pads: InstanceTransform[];
+  accents: Map<string, InstanceTransform[]>;
   borders: InstanceTransform[];
   accessPaths: InstanceTransform[];
 } {
   if (plan.layoutEngineVersion !== "separated-square-plots-v1") {
-    return { pads: [], borders: [], accessPaths: [] };
+    return { accents: new Map(), pads: [], borders: [], accessPaths: [] };
   }
   const pads: InstanceTransform[] = [];
+  const accents = new Map<string, InstanceTransform[]>();
   const borders: InstanceTransform[] = [];
   const accessPaths: InstanceTransform[] = [];
   const blocks = new Map<string, CityBlock>(plan.blocks.map((block) => [block.blockId, block]));
@@ -239,31 +244,34 @@ function squarePlotVisuals(plan: OrganizedCityPlan): {
       position: new Vector3(plot.position.x, city.plotSurfaceHeight / 2, plot.position.z),
       scale: new Vector3(plot.width, city.plotSurfaceHeight, plot.depth),
     });
-    const borderY = city.plotSurfaceHeight + city.plotBorderWidth / 2;
-    borders.push(
-      {
-        position: new Vector3(plot.position.x, borderY, plot.position.z - plot.depth / 2),
-        scale: new Vector3(plot.width, city.plotBorderWidth, city.plotBorderWidth),
-      },
-      {
-        position: new Vector3(plot.position.x, borderY, plot.position.z + plot.depth / 2),
-        scale: new Vector3(plot.width, city.plotBorderWidth, city.plotBorderWidth),
-      },
-      {
-        position: new Vector3(plot.position.x - plot.width / 2, borderY, plot.position.z),
-        scale: new Vector3(city.plotBorderWidth, city.plotBorderWidth, plot.depth),
-      },
-      {
-        position: new Vector3(plot.position.x + plot.width / 2, borderY, plot.position.z),
-        scale: new Vector3(city.plotBorderWidth, city.plotBorderWidth, plot.depth),
-      },
-    );
+    const w = city.plotBorderWidth;
+    const y = city.plotSurfaceHeight + w / 2;
+    const { x, z } = plot.position;
+    const edges = plot.occupied ? accents.get(plot.districtId) ?? [] : borders;
+    if (plot.occupied) accents.set(plot.districtId, edges);
+    for (const side of ["north", "south", "west", "east"] as const) {
+      const alongX = side === "north" || side === "south";
+      const sign = side === "north" || side === "west" ? -1 : 1;
+      const span = alongX ? plot.width : plot.depth;
+      const gap = plot.occupied && side === plot.roadFacingDirection ? city.plotAccessWidth : 0;
+      const length = gap ? (span - gap) / 2 : span;
+      const offset = (length + gap) / 2;
+      for (const shift of gap ? [-offset, offset] : [0]) {
+        edges.push({
+          position: new Vector3(
+            x + (alongX ? shift : sign * plot.width / 2), y,
+            z + (alongX ? sign * plot.depth / 2 : shift),
+          ),
+          scale: alongX ? new Vector3(length, w, w) : new Vector3(w, w, length),
+        });
+      }
+    }
     if (plot.occupied) {
       const access = accessPath(plot, blocks.get(plot.blockId));
       if (access) accessPaths.push(access);
     }
   }
-  return { pads, borders, accessPaths };
+  return { accents, pads, borders, accessPaths };
 }
 
 function accessPath(plot: BuildingPlot, block?: CityBlock): InstanceTransform | null {
@@ -329,6 +337,7 @@ export class OrganizedEnvironment {
   private readonly poleMesh: Mesh;
   private readonly armMesh: Mesh;
   private readonly lampMesh: Mesh;
+  private readonly accents = new Map<string, Mesh>();
   private readonly plotPadMesh?: Mesh;
   private readonly plotBorderMesh?: Mesh;
   private readonly plotAccessMesh?: Mesh;
@@ -361,9 +370,17 @@ export class OrganizedEnvironment {
 
     if (plan.layoutEngineVersion === "separated-square-plots-v1") {
       const plotPad = material(scene, "separated-plot-pad", "#0b1722", "#010912", "#14374a");
-      const plotBorder = material(scene, "separated-plot-border", "#19475a", "#0c718b");
+      const plotBorder = material(scene, "separated-plot-border", "#132837", "#061622");
       const plotAccess = material(scene, "separated-plot-access", "#263747", "#133e50");
       const plotVisuals = squarePlotVisuals(plan);
+      for (const { id } of ORGANIZED_DISTRICTS) {
+        const name = "plot-trim-" + id;
+        const trim = material(scene, name, "#111c26");
+        trim.emissiveColor = COLORS[id].scale(0.65);
+        const mesh = instanceBox(scene, name, plotVisuals.accents.get(id) ?? [], trim);
+        this.accents.set(id, mesh);
+        this.meshes.push(mesh);
+      }
       this.plotPadMesh = instanceBox(scene, "separated-square-plot-pads", plotVisuals.pads, plotPad);
       this.plotBorderMesh = instanceBox(scene, "separated-square-plot-borders", plotVisuals.borders, plotBorder);
       this.plotAccessMesh = instanceBox(scene, "separated-square-plot-access", plotVisuals.accessPaths, plotAccess);
@@ -400,6 +417,7 @@ export class OrganizedEnvironment {
     this.plan = plan;
     if (this.plotPadMesh && this.plotBorderMesh && this.plotAccessMesh) {
       const visuals = squarePlotVisuals(plan);
+      this.accents.forEach((mesh, id) => setInstances(mesh, visuals.accents.get(id) ?? []));
       setInstances(this.plotPadMesh, visuals.pads);
       setInstances(this.plotBorderMesh, visuals.borders);
       setInstances(this.plotAccessMesh, visuals.accessPaths);
@@ -454,11 +472,11 @@ export class OrganizedEnvironment {
       sign.isPickable = false;
       const texture = new DynamicTexture(`district-sign-text-${district.id}`, { width: 512, height: 128 }, this.scene, false);
       texture.hasAlpha = true;
-      texture.drawText(district.id.toUpperCase(), null, 82, "bold 40px Arial", "#bdf8ff", "#06101d", true);
+      texture.drawText(district.id.toUpperCase(), null, 82, "bold 40px Arial", COLORS[district.id].scale(0.55).add(Color3.White().scale(0.45)).toHexString(), "#06101d", true);
       const signMaterial = new StandardMaterial(`district-sign-material-${district.id}`, this.scene);
       signMaterial.diffuseTexture = texture;
       signMaterial.emissiveTexture = texture;
-      signMaterial.emissiveColor = Color3.FromHexString("#4edcf8");
+      signMaterial.emissiveColor = COLORS[district.id].scale(0.35);
       signMaterial.backFaceCulling = false;
       sign.material = signMaterial;
       this.meshes.push(sign);
