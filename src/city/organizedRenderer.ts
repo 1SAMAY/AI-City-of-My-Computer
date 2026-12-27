@@ -272,7 +272,9 @@ function squarePlotVisuals(plan: OrganizedCityPlan): {
       }
     }
     if (plot.occupied) {
-      const access = accessPath(plot, blocks.get(plot.blockId));
+      const building=plot.applicationId ? plan.buildings[plot.applicationId] : null;
+      const door=building ? {x:building.x,z:building.z+(plot.roadFacingDirection==="north"?-1:1)*building.depth/2} : plot.entrancePosition;
+      const access = accessPath({...plot,entrancePosition:door}, blocks.get(plot.blockId));
       if (access) accessPaths.push(access);
     }
   }
@@ -474,30 +476,69 @@ export class OrganizedEnvironment {
     if (plan.layoutEngineVersion !== "separated-square-plots-v1") return;
     const lawns: InstanceTransform[] = [], trunks: InstanceTransform[] = [];
     const crowns: InstanceTransform[] = [], benches: InstanceTransform[] = [];
+    const paths:InstanceTransform[]=[], pools:InstanceTransform[]=[], shrubs:InstanceTransform[]=[];
+    const blocks=new Map(plan.blocks.map(b=>[b.blockId,b]));
+    const box=(x:number,y:number,z:number,w:number,h:number,d:number)=>({
+      position:new Vector3(x,y,z),scale:new Vector3(w,h,d)
+    });
     for (const [i,p] of plan.plots.entries()) {
-      if (p.occupied || !p.allowedBuildingTypes.includes("application") || i % 7 !== 3) continue;
-      const {x,z} = p.position;
-      lawns.push({position:new Vector3(x,0.08,z),scale:new Vector3(8.6,0.1,8.6)});
-      for (const dx of [-2.4,2.4]) {
-        const dz = dx < 0 ? -1.9 : 1.9;
-        trunks.push({position:new Vector3(x+dx,1.1,z+dz),scale:new Vector3(0.34,2,0.34)});
-        crowns.push({position:new Vector3(x+dx,3,z+dz),scale:new Vector3(1.56,1.85+i%3*0.35,1.56)});
+      if (!p.allowedBuildingTypes.includes("application")) continue;
+      const block=blocks.get(p.blockId)!;
+      if(block.width<18 || block.depth<17) continue;
+      const {x,z}=p.position;
+      const w=block.width/2-2.5, d=block.depth/2-2.5;
+      // Keep the centre clear for the entrance and a continuous walking path.
+      for(const side of [-1,1]) {
+        const tx=x+side*(w-2);
+        if(p.occupied && w<p.width/2+4) continue;
+        lawns.push(box(tx,0.07,z,4,0.13,d*2));
+        for(let j=0;j<3;j++){
+          const tz=z+(j-1)*(d-2);
+          const h=2.4+((i*7+j*13)%5)*0.49;
+          trunks.push(box(tx,h*0.38,tz,0.39,h*0.76,0.39));
+          crowns.push(box(tx,h,tz,1.72,h*0.57,1.78),box(tx+side*0.78,h-0.44,tz+0.64,1.25,1.42,1.23));
+        }
+        shrubs.push(box(tx,0.45,z,1.5,0.7,d*1.8));
       }
-      benches.push({position:new Vector3(x,0.41,z-2.7),scale:new Vector3(2.4,0.55,0.64)});
+      if(p.occupied) continue;
+      lawns.push(box(x,0.07,z,2*w-8,0.12,d*2));
+      paths.push(box(x,0.155,z,2.2,0.04,2*d),box(x,0.16,z,2*w,0.05,1.9));
+      if(w>12 && d>9) {
+        const flip=i%2?1:-1;
+        if(i%3!==0){
+          const width=i%3===1?7:10;
+          paths.push(box(x+7,0.19,z+6*flip,width,0.15,6));
+          pools.push(box(x+7,0.28,z+6*flip,width-0.7,0.08,5.3));
+        }
+        for(let k=0;k<5;k++){
+          const tx=x+3.5+(k%3)*3.9;
+          const tz=z-flip*(4+Math.floor(k/3)*4);
+          trunks.push(box(tx,1.6,tz,0.36,3,0.36));
+          crowns.push(box(tx,3.45,tz,1.85,1.8+k%3,1.85));
+        }
+        for(const dx of [-9,-6,-3]) shrubs.push(box(x+dx,0.58,z-d+2,2.6,1,1.6));
+        for(const dz of [-4,4]) {
+          benches.push(box(x-4,0.65,z+dz,3,0.2,0.85),box(x-4,1.04,z+dz+Math.sign(dz)*0.44,3,0.76,0.14));
+          for(const dx of [-1,1]) benches.push(box(x-4+dx,0.37,z+dz,0.18,0.55,0.66));
+        }
+      }
     }
     if (!this.parks.length) {
-      const canopy = MeshBuilder.CreateIcoSphere("tree canopies",{radius:1,subdivisions:1,flat:true},this.scene);
+      const canopy = MeshBuilder.CreateIcoSphere("tree canopies",{radius:1,subdivisions:2,flat:true},this.scene);
       canopy.isPickable = false;
-      canopy.material = material(this.scene,"leaves","#268461","#073127");
+      canopy.material = material(this.scene,"leaves","#367749","#0b2717");
       this.parks = [
-        instanceBox(this.scene,"grass",lawns,material(this.scene,"lawn","#225544","#051d19")),
+        instanceBox(this.scene,"grass",lawns,material(this.scene,"lawn","#254d36","#071c14")),
         instanceBox(this.scene,"trunks",trunks,material(this.scene,"bark","#724832")),
         canopy,
         instanceBox(this.scene,"seats",benches,material(this.scene,"wood","#da964e","#432010")),
+        instanceBox(this.scene,"paths",paths,material(this.scene,"gravel","#bea984","#281e16")),
+        instanceBox(this.scene,"ponds",pools,material(this.scene,"water","#167897","#075278","#8fffff")),
+        instanceBox(this.scene,"hedges",shrubs,material(this.scene,"boxwood","#467539","#0b2213")),
       ];
       this.meshes.push(...this.parks);
     }
-    [lawns,trunks,crowns,benches].forEach((items,i)=>setInstances(this.parks[i],items));
+    [lawns,trunks,crowns,benches,paths,pools,shrubs].forEach((items,i)=>setInstances(this.parks[i],items));
   }
 
   private createDistrictSigns(): void {

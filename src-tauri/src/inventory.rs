@@ -67,6 +67,8 @@ pub struct ActivityUpdate {
     id: String,
     active: bool,
     matched_process_count: usize,
+    io: u64,
+    launched_by: Option<String>,
     cpu: f32,
     memory: u64,
 }
@@ -129,6 +131,14 @@ pub fn sample_activity(apps: &[AppRecord], watch: bool) -> ActivityResult {
     let cores = std::thread::available_parallelism().map_or(1, |n| n.get()) as f32;
     let mut cpu = vec![0.0f32; apps.len()];
     let mut memory = vec![0u64; apps.len()];
+    let previous: HashSet<_> = system
+        .processes()
+        .iter()
+        .map(|(&pid, p)| (pid, p.start_time()))
+        .collect();
+    let mut owners = HashMap::new();
+    let mut launched_by = vec![None; apps.len()];
+    let mut io = vec![0u64; apps.len()];
     system.refresh_processes(ProcessesToUpdate::All, true);
 
     for process in system.processes().values() {
@@ -140,11 +150,33 @@ pub fn sample_activity(apps: &[AppRecord], watch: bool) -> ActivityResult {
             unknown_process_count += 1;
             continue;
         };
+        owners.insert(process.pid(), index);
+        if previous.contains(&(process.pid(), process.start_time())) {
+            let usage = process.disk_usage();
+            io[index] = io[index]
+                .saturating_add(usage.read_bytes)
+                .saturating_add(usage.written_bytes);
+        }
         counts[index] += 1;
         cpu[index] += process.cpu_usage() / cores;
         memory[index] = memory[index].saturating_add(process.memory());
     }
 
+    if !previous.is_empty() {
+        for (&pid, &child) in &owners {
+            let process = &system.processes()[&pid];
+            if previous.contains(&(pid, process.start_time())) {
+                continue;
+            }
+            if let Some(parent) = process.parent()
+                && let Some(&source) = owners.get(&parent)
+                && source != child
+                && system.processes()[&parent].start_time() <= process.start_time()
+            {
+                launched_by[child] = Some(apps[source].info.id.clone());
+            }
+        }
+    }
     ActivityResult {
         traffic: crate::traffic::sample(&system, watch),
         updates: apps
@@ -154,7 +186,9 @@ pub fn sample_activity(apps: &[AppRecord], watch: bool) -> ActivityResult {
                 id: app.info.id.clone(),
                 active: counts[index] > 0,
                 matched_process_count: counts[index],
-                cpu: cpu[index].clamp(0.0,100.0),
+                io: io[index],
+                launched_by: launched_by[index].clone(),
+                cpu: cpu[index].clamp(0.0, 100.0),
                 memory: memory[index],
             })
             .collect(),

@@ -864,3 +864,43 @@ dialog kbd {
     animation-duration: 0.01ms !important;
   }
 }
+
+/* Living City dashboard */
+:root { --left-rail:clamp(232px,19vw,318px); --right-rail:clamp(232px,19vw,318px);
+  --panel:#0c1423; --line:#23344a; --muted:#96abc5; --cyan:#61e5fa; }
+.topbar { background:linear-gradient(115deg,#101f34,#080f1d); }
+.control-rail,.details-panel {background:linear-gradient(165deg,#112037,#0a1120 65%);padding-bottom:10px}
+.details-panel {padding:17px;overflow-y:auto}
+.details-panel.empty #close-details {display:none}
+.details-empty {align-items:stretch;justify-content:flex-start;text-align:left;gap:10px}
+.details-empty h2 {font:600 24px/1.2 "Segoe UI";letter-spacing:-.6px;margin:0}
+.tabs,.camera-dock,.metrics {display:flex;gap:5px}
+.tabs,.camera-dock {border:1px solid #344964;border-radius:14px;background:#080f1ee8;padding:5px}
+.tabs {margin:14px 14px 0;position:sticky;top:5px;z-index:5}
+.tabs button,.camera-dock button,#watch-switch,.trip {border:0;border-radius:9px;background:transparent;cursor:pointer;font:600 12px "Segoe UI";color:#acc3db;padding:9px;white-space:nowrap}
+.tabs button {flex:1}
+.tabs .chosen,.camera-dock button:hover,.camera-dock button[aria-pressed=true],.tabs button:hover {background:#78eadb;color:#09252c}
+.camera-dock {position:absolute;left:50%;bottom:37px;transform:translateX(-50%);box-shadow:0 6px 30px #0008}
+.camera-dock button {padding:9px 12px;color:#ddf5ff}
+.metrics span {background:#17283e;border-radius:10px;padding:11px 8px;font-size:11px;flex:1}
+.metrics b {display:block;color:#78eadb;font:600 14px "Segoe UI";margin-top:4px}
+#route-note {font-size:11px;line-height:1.45;margin:0}
+#watch-switch {background:#163b44;color:#78eadb}
+#trips {overflow-y:auto;scrollbar-width:thin;scrollbar-color:#33516c transparent}
+.trip {display:block;width:100%;text-align:left;background:#142037;margin-bottom:7px;border:1px solid #253850;padding:10px}
+.trip:hover,#watch-switch:hover {background:#213957;border-color:#6cddff}
+.trip small {display:block;color:#65d5ff;margin-bottom:5px;font:10px Consolas}
+.trip.bike small {color:#eec371}
+.trip.truck small {color:#ff9367}
+.trip.plane small {color:#79f2b3}
+.trip strong {display:block;overflow:hidden;text-overflow:ellipsis;color:#dfedff;font-weight:500}
+.app-index {flex:1 0 180px}
+.settings-section small {font-size:11px;color:#98aec7}
+.control-rail select,.search-field,.primary-action,.secondary-action,.app-row {border-radius:9px}
+.rail-section {padding:14px}
+.navigation-hint {font-size:10px}
+.district-key {max-width:95%;flex-wrap:wrap}
+
+
+.trip strong {white-space:normal;overflow-wrap:anywhere;line-height:1.45}
+#trips:empty::before{content:"Waiting for activity…";color:var(--muted);font-size:12px}

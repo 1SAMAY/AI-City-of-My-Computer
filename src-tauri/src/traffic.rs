@@ -9,12 +9,14 @@ use sysinfo::System;
 #[derive(Debug, Serialize)]
 pub struct Traffic {
     io: u64,
+    received: u64,
     files: Vec<u64>,
     watching: bool,
 }
 type Files = HashMap<OsString, u64>;
 #[derive(Default)]
 struct Snapshot {
+    networks: Option<sysinfo::Networks>,
     counters: HashMap<(sysinfo::Pid, u64), u64>,
     files: Option<Files>,
 }
@@ -70,12 +72,18 @@ pub fn sample(system: &System, watch: bool) -> Traffic {
     let current = if watch { downloads() } else { None };
     let files = growth(last.files.as_ref(), current.as_ref());
     let watching = current.is_some();
-    *last = Snapshot {
-        counters,
-        files: current,
+    let received = if let Some(networks) = last.networks.as_mut() {
+        networks.refresh(true);
+        networks.iter().map(|(_, data)| data.received()).sum()
+    } else {
+        last.networks = Some(sysinfo::Networks::new_with_refreshed_list());
+        0
     };
+    last.counters = counters;
+    last.files = current;
     Traffic {
         io,
+        received,
         files,
         watching,
     }

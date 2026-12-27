@@ -3,7 +3,7 @@ const source = `
 import assert from "node:assert/strict";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
-import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Streets } from "./src/city/routes";
 import { Fleet,vehicle } from "./src/city/traffic";
 import { generateSeparatedSquareCity } from "./src/city/organizedCity";
 assert.equal(vehicle(1048575),"bike");
@@ -12,21 +12,37 @@ assert.equal(vehicle(67108864),"truck");
 const engine = new NullEngine();
 const scene = new Scene(engine);
 const fleet = new Fleet(scene);
-const roads = generateSeparatedSquareCity([]).roads;
-const sample = {files:[18,1048576,67108864],io:123,watching:true};
-for (let i=0;i<100;i++) {
-  fleet.dispatch(sample,roads,Vector3.Zero(),3);
-  const visible = scene.meshes.filter(m=>m.isVisible);
-  assert.deepEqual(visible.map(m=>m.name).sort(),["bike","car","truck"]);
-  const before=visible.map(m=>m.position.clone());
-  fleet.tick(0.05,false);
-  visible.forEach((m,j)=>assert.ok(Vector3.Distance(m.position,before[j])>0));
-  fleet.tick(15,false);
-  assert.equal(scene.meshes.length,6);
+const apps=Array.from({length:94},(_,i)=>({id:"app-"+i,category:"Development",legacyIds:[]}));
+const plan=generateSeparatedSquareCity(apps);
+const streets=new Streets(plan);
+for(const app of apps) {
+  const route=streets.route(app.id,"core");
+  assert.ok(route.length>2);
+  assert.equal(route[0].x,plan.buildings[app.id].x);
+  assert.deepEqual(route.at(-1),{x:12,z:23});
 }
-fleet.dispatch(sample,roads,Vector3.Zero(),1);
-fleet.tick(0.01,true);
-assert.equal(scene.meshes.filter(m=>m.isVisible).length,0);
+fleet.reset(plan);
+const sample={files:[],received:0,io:0,watching:true};
+const updates=apps.slice(0,3).map((a,i)=>({...a,active:true,io:[100,1048576,67108864][i]}));
+for(let i=0;i<100;i++){
+  fleet.dispatch(sample,updates,3,null);
+  assert.deepEqual(fleet.moving.map(t=>t.kind).sort(),["bike","car","truck"]);
+  const before=fleet.moving.map(t=>t.mesh.position.clone());
+  fleet.tick(0.05,false);
+  fleet.moving.forEach((t,j)=>assert.ok(t.mesh.position.subtract(before[j]).length()>0));
+  fleet.tick(300,false);
+  assert.equal(scene.meshes.length,7);
+  assert.equal(fleet.moving.length,0);
+}
+fleet.dispatch({...sample,files:[1000],received:40000},[{...updates[1],launchedBy:updates[0].id}],4,null);
+assert.ok(fleet.moving.some(t=>t.to===updates[1].id && t.from===updates[0].id));
+fleet.tick(3,false);
+assert.ok(fleet.moving.some(t=>t.kind==="plane" && t.mesh.position.y>40));
+fleet.tick(0,true);
+assert.equal(fleet.moving.length,0);
+fleet.dispatch({...sample,files:[1000]},[],4,null);
+assert.equal(fleet.moving[0].kind,"bike");
+assert.equal(fleet.moving[0].to,"downloads");
 engine.dispose();
 console.log("Vehicle sizes, movement, reduced motion and pool limits passed");
 `;

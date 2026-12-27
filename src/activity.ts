@@ -4,6 +4,8 @@ export interface ActivityUpdate {
   matchedProcessCount: number;
   memory?: number;
   cpu?: number;
+  io?: number;
+  launchedBy?: string|null;
 }
 
 export function applyActivity(

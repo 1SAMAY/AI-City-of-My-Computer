@@ -1,4 +1,4 @@
-import type { Traffic } from "./city/traffic";
+import type { Traffic, Trip } from "./city/traffic";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { ActivityUpdate, applyActivity } from "./activity";
@@ -409,7 +409,7 @@ async function writeLocalExport(kind: "backup" | "diagnostics"): Promise<ExportR
     : {
         schemaVersion: 1,
         product: "AI City of My Computer",
-        version: "0.2.0",
+        version: "0.2.1",
         createdAt: new Date().toISOString(),
         platform: "Windows x64",
         inventory: {
@@ -503,7 +503,7 @@ function openOnboarding(): void {
 
 function updateTourControl(active: boolean): void {
   const button = required<HTMLButtonElement>("tour-mode");
-  button.textContent = active ? "STOP CITY TOUR" : "START CITY TOUR";
+  button.textContent = active ? "Stop tour" : "Tour";
   button.setAttribute("aria-pressed", String(active));
 }
 
@@ -563,6 +563,31 @@ async function refreshInventory(): Promise<void> {
   }
 }
 
+let followRoute:(t:Trip)=>void=()=>{};
+function showRoutes(sample:Traffic,trips:Trip[]) {
+  const label=(id:string)=>{
+    const app=apps.find(a=>a.id===id);
+    return app ? privacyName(app) : id==="core" ? "System core" : id==="downloads" ? "Downloads" : "Internet";
+  };
+  const volume=(n:number)=>n>=1048576?(n/1048576).toFixed(1)+" MiB":Math.round(n/1024)+" KiB";
+  required("net-in").textContent=volume(sample.received);
+  required("io-total").textContent=volume(sample.io);
+  required("route-note").textContent=settings.reducedMotion?"Motion paused in Settings.":"Since last sample · Select a trip to follow";
+  const list=required("trips");
+  list.replaceChildren();
+  for(const t of [...trips].sort((a,b)=>Number(b.kind==="plane")-Number(a.kind==="plane"))) {
+    const button=document.createElement("button");
+    button.className="trip "+t.kind;
+    const title=document.createElement("strong"), meta=document.createElement("small");
+    title.textContent=label(t.from)+" → "+label(t.to);
+    meta.textContent=t.kind.toUpperCase()+"   /   "+t.reason;
+    button.append(meta,title);
+    button.title=title.textContent;
+    button.onclick=()=>{if(trips.includes(t)) followRoute(t); else button.remove();};
+    list.append(button);
+  }
+}
+
 async function refreshActivity(): Promise<void> {
   if (!apps.length || sampleInFlight) return;
   sampleInFlight = true;
@@ -570,7 +595,7 @@ async function refreshActivity(): Promise<void> {
     const watch = required<HTMLSelectElement>("watch").value === "on";
     const result = await invoke<ActivityResult>("sample_activity", { watch });
     const t = result.traffic;
-    city.dispatch(t);
+    showRoutes(t,city.dispatch(t,result.updates));
     required("traffic").textContent = (t.io/1048576).toFixed(1) + " MiB I/O since last sample" +
       (watch ? t.watching ? " · " + t.files.length + " new/growing files (max 12)" : " · Downloads unavailable" : "");
     unknownProcessCount = result.unknownProcessCount;
@@ -586,6 +611,7 @@ async function refreshActivity(): Promise<void> {
   } catch (error) {
     unknownProcessCount = null;
     monitoringFailed = true;
+    required("trips").replaceChildren();
     required("traffic").textContent = "Activity unavailable";
     city.updateActivity(applyActivity(apps, []));
     required("unknown-count").textContent = "N/A";
@@ -683,6 +709,7 @@ function bindControls(): void {
   privacy.value = settings.privacy;
   privacy.addEventListener("change", () => {
     settings.privacy = privacy.value as PrivacyMode;
+    required("trips").replaceChildren();
     saveSettings();
     renderAppList();
     renderDetails();
@@ -704,7 +731,7 @@ function bindControls(): void {
     cameraMode = mode;
     city.setCameraMode(mode);
     const walking = mode === "walk";
-    cameraButton.textContent = walking ? "EXIT WALK MODE" : "WALK CITY";
+    cameraButton.textContent = walking ? "Exit walk" : "Walk";
     cameraButton.dataset.mode = mode;
     cameraButton.setAttribute("aria-pressed", String(walking));
     required("navigation-hint").textContent = walking
@@ -713,6 +740,22 @@ function bindControls(): void {
   };
   cameraButton.addEventListener("click", () => setCameraMode(cameraMode === "walk" ? "fly" : "walk"));
   setCameraMode("fly");
+  followRoute=t=>{setCameraMode("fly");city.follow(t);};
+  required("airport").onclick=()=>{setCameraMode("fly");city.follow(null);};
+  required("home").onclick=()=>setCameraMode("fly");
+  const watch=required<HTMLSelectElement>("watch");
+  const syncWatch=()=>{
+    required("watch-switch").textContent=watch.value==="on"?"Downloads monitor · On":"Enable Downloads monitor";
+    void refreshActivity();
+  };
+  watch.onchange=syncWatch;
+  required("watch-switch").onclick=()=>{watch.value=watch.value==="on"?"off":"on";syncWatch();};
+  for(const tab of ["apps","settings"]) required(tab+"-tab").onclick=()=>{
+    for(const section of document.querySelectorAll(".control-rail section"))
+      section.toggleAttribute("hidden",section.classList.contains("settings-section")!==(tab==="settings"));
+    for(const id of ["apps","settings"]) required(id+"-tab").classList.toggle("chosen",id===tab);
+    document.querySelector(".control-rail")!.scrollTop=0;
+  };
 
   tourButton.addEventListener("click", () => {
     if (tourButton.getAttribute("aria-pressed") === "true") {
@@ -737,7 +780,7 @@ function bindControls(): void {
     );
     if (!action) return;
     event.preventDefault();
-    if (action === "search") required<HTMLInputElement>("search").focus();
+    if (action === "search") {required("apps-tab").click(); required<HTMLInputElement>("search").focus();}
     else if (action === "refresh") void refreshInventory();
     else openOnboarding();
   });

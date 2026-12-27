@@ -1,4 +1,4 @@
-import { Fleet, type Traffic } from "./city/traffic";
+import { Fleet, type Traffic, type Source, type Trip } from "./city/traffic";
 import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { Engine } from "@babylonjs/core/Engines/engine";
@@ -83,7 +83,7 @@ export class CityRenderer {
   private readonly activeIds = new Set<string>();
   private readonly materials = new Map<string, StandardMaterial>();
   private readonly buildingDetails = new Map<string, Mesh[]>();
-  private readonly organizedEnvironment: OrganizedEnvironment | null;
+  private organizedEnvironment: OrganizedEnvironment | null;
   private organizedPlan: OrganizedCityPlan | null;
   private selectedId: string | null = null;
   private paused = false;
@@ -165,6 +165,7 @@ export class CityRenderer {
       ? new OrganizedEnvironment(this.scene, organizedPlan)
       : null;
     this.createCore(organizedPlan);
+    this.createTerminals();
     this.createLandmarks(organizedPlan);
 
     this.scene.onPointerObservable.add((event) => {
@@ -217,14 +218,9 @@ export class CityRenderer {
       if (app.active) this.activeIds.add(app.id);
     }
     if (!this.home && this.organizedPlan && apps.length) {
-      const density = new Map<string,number>();
-      for (const plot of this.organizedPlan.plots) {
-        if (plot.occupied && plot.applicationId) {
-          density.set(plot.blockId, (density.get(plot.blockId) ?? 0) + 1);
-        }
-      }
-      const best = [...density].sort((a,b)=>b[1]-a[1])[0];
-      const block = this.organizedPlan.blocks.find(b=>b.blockId === best?.[0]);
+      const occupied=this.organizedPlan.blocks.filter(b=>b.plotIds.some(id=>
+        this.organizedPlan!.plots.find(p=>p.plotId===id)?.occupied));
+      const block=occupied.sort((a,b)=>Math.hypot(a.position.x,a.position.z)-Math.hypot(b.position.x,b.position.z))[0];
       if (block) {
         this.home = new Vector3(block.position.x,9,block.position.z);
         if (!this.tourActive && this.cameraMode === "fly") this.setCameraMode("fly");
@@ -236,7 +232,14 @@ export class CityRenderer {
 
   setOrganizedPlan(plan: OrganizedCityPlan): void {
     if (!this.organizedEnvironment) throw new Error("The organized renderer is not active.");
-    this.organizedEnvironment.updatePlan(plan, this.camera.position);
+    this.following=null;
+    this.fleet.reset(plan);
+    if(this.organizedPlan?.roads.length!==plan.roads.length) {
+      this.organizedEnvironment.dispose();
+      this.organizedEnvironment=new OrganizedEnvironment(this.scene,plan);
+      this.organizedEnvironment.setQuality(this.quality,this.camera.position);
+      this.home=null;
+    } else this.organizedEnvironment.updatePlan(plan, this.camera.position);
     this.organizedPlan = plan;
   }
 
@@ -282,13 +285,21 @@ export class CityRenderer {
     this.camera.setTarget(Vector3.Zero());
   }
 
-  dispatch(sample: Traffic): void {
-    if (!this.organizedPlan || this.reducedMotion || this.paused) return;
-    const forward = this.camera.getDirection(new Vector3(0,0,1));
-    const distance = Math.min(1000, this.camera.position.y / Math.max(0.15,-forward.y));
-    const center = this.camera.position.add(forward.scale(distance));
-    this.fleet.dispatch(sample,this.organizedPlan.roads,center,
-      this.quality === "eco" ? 5 : this.quality === "balanced" ? 12 : 22);
+  private following:Trip|null=null;
+
+  dispatch(sample: Traffic, updates:Source[]):Trip[] {
+    if (!this.organizedPlan || this.reducedMotion || this.paused) return [];
+    this.fleet.dispatch(sample,updates,this.quality==="eco"?5:this.quality==="balanced"?12:22,this.selectedId);
+    return this.fleet.moving;
+  }
+
+  follow(trip:Trip|null):void {
+    this.stopTour();
+    this.following=trip;
+    if (!trip) {
+      this.camera.position.set(0,68,-102);
+      this.camera.setTarget(new Vector3(0,12,21));
+    }
   }
 
   private lighting(dt: number): void {
@@ -373,6 +384,7 @@ export class CityRenderer {
   }
 
   stopTour(): void {
+    this.following=null;
     if (!this.tourActive) return;
     this.tourActive = false;
     this.onTourChange(false);
@@ -464,6 +476,38 @@ export class CityRenderer {
       lane.position.set(road.x, 0.065, road.z);
       lane.material = laneMaterial;
       lane.isPickable = false;
+    }
+  }
+
+  private createTerminals():void {
+    for(const [x,label,color] of [[-60,"INTERNET","#49d7ff"],[60,"DOWNLOADS","#ffb457"],[18,"SYSTEM","#54ecba"]] as const) {
+      const mat=new StandardMaterial(label,this.scene);
+      mat.diffuseColor=Color3.FromHexString("#28455e");
+      mat.emissiveColor=Color3.FromHexString(color).scale(0.36);
+      const ramp=MeshBuilder.CreateBox("terminal-access",{width:x===18?14:4,depth:x===18?4:15,height:0.12},this.scene);
+      ramp.position.set(x===18?7:x,0.06,x===18?23:7.5);
+      ramp.material=mat;
+      if(x!==18) {
+        for(let i=0;i<4;i++) {
+          const floor=MeshBuilder.CreateBox(label,{width:22-i*2,height:3,depth:13},this.scene);
+          floor.position.set(x,1.5+i*3.25,21);
+          floor.material=this.material(x<0?"Development":"Productivity","active");
+          floor.checkCollisions=true;
+          const rim=MeshBuilder.CreateBox("rim",{width:23-i*2,height:0.3,depth:14},this.scene);
+          rim.position.set(x,3.1+i*3.25,21);
+          rim.material=mat;
+        }
+      }
+      const sign=MeshBuilder.CreatePlane(label,{width:22,height:5,sideOrientation:Mesh.DOUBLESIDE},this.scene);
+      sign.position.set(x,x===18?29:17,21);
+      sign.billboardMode=Mesh.BILLBOARDMODE_Y;
+      sign.isPickable=false;
+      const tex=new DynamicTexture(label,{width:512,height:128},this.scene,false);
+      tex.drawText(label,null,86,"bold 66px Arial",color,"#09162a",true);
+      const ink=new StandardMaterial(label+" sign",this.scene);
+      ink.emissiveTexture=tex;
+      ink.disableLighting=true;
+      sign.material=ink;
     }
   }
 
@@ -580,7 +624,7 @@ export class CityRenderer {
             {
               ...common,
               width: layout.style === 2 ? layout.width * 0.72 : layout.width,
-              depth: layout.style === 2 ? layout.depth * 1.28 : layout.depth,
+              depth: layout.style === 2 ? layout.depth * 1.0 : layout.depth,
             },
             this.scene,
           );
@@ -752,6 +796,13 @@ export class CityRenderer {
     const dt = this.lastRenderedAt ? Math.min(0.1,(now-this.lastRenderedAt)/1000) : 0;
     this.lighting(dt);
     this.fleet.tick(dt,this.reducedMotion);
+    if(this.following && !this.fleet.moving.includes(this.following)) this.following=null;
+    if(this.following) {
+      const p=this.following.mesh.position;
+      const scale=this.following.kind==="plane"?2:1;
+      this.camera.position.set(p.x+10*scale,p.y+10*scale,p.z-14*scale);
+      this.camera.setTarget(p);
+    }
     if (this.lastRenderedAt) {
       this.frameDurations.push(now - this.lastRenderedAt);
       if (this.frameDurations.length > 300) this.frameDurations.shift();
