@@ -1,4 +1,4 @@
-# AI City of My Computer · Living City v0.2.2 preview
+# AI City of My Computer · Living City v0.2.3 preview
 
 Use Apps → Show full names to display app names on nearby rooftops, in the app list and on routes. Processes lists running executables, including background services without an app match. Search by PID or name. Only confidently matched processes link to buildings. Process readings are sampled locally and are not saved to the database or included in diagnostic exports.
 
@@ -8,7 +8,7 @@ Every application has a separate road-bounded block. The first refresh migrates 
 
 The City traffic panel shows recent local activity. Click a trip to follow it. WASD or a canvas click releases the camera. Home returns to the neighbourhood. A process launched by a different identified application creates an app-to-app car trip when the launch is observed. Other CPU and I/O activity sends vehicles to the System core. Roads represent work symbolically and do not identify the destination of arbitrary Windows data. Short-lived processes between samples may be missed.
 
-Select Enable Downloads monitor and then Air hub to watch the terminals. A growing or newly observed file plus at least 16 KiB of incoming network activity in the same sampling interval triggers an estimated flight. Otherwise file activity travels from System to Downloads by road. No network payloads are inspected. Network counters can include local network traffic. Aircraft, trip destinations and vehicle types represent estimates, not a packet trace. One trip per origin and destination is shown at a time. Repeated activity is combined until that trip finishes.
+Choose Enable Downloads + Chrome to monitor the Downloads folder and recent Chrome downloads locally. This choice persists on this PC. AI City queries up to 12 recent download statuses from standard Chrome profiles in the last 24 hours. Only times, byte counts and states are requested, with no filenames, URLs or page visits. Recent completions can be replayed. New completions trigger a flight regardless of size. A busy database can delay detection. Private sessions and other browsers may not leave Chrome records. If Chrome is unavailable, folder changes with incoming network activity can trigger estimated flights. Other file growth travels by road. No network payloads are inspected. One trip per origin and destination is shown at a time. Repeated activity is combined until that trip finishes.
 
 This Windows preview presents one city. Choose City Map, free flight, Walk City or the cinematic tour. WASD moves and dragging rotates the view. Sky lighting cycles over six minutes or stays at day or night. Reduced motion stops traffic and the automatic sky cycle.
 

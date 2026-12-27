@@ -926,3 +926,11 @@ button.process-row small:last-child{color:#78eadb}
 #walk-pad button:nth-child(2){grid-column:1}
 #walk-pad button{background:#071b30eb;border:1px solid #5497b5;border-radius:9px;height:35px;font-size:18px;cursor:pointer}
 #walk-pad button:hover{background:#155779}
+
+#download-feed{flex:none;max-height:130px;overflow-y:auto;display:grid;gap:4px;font-size:11px;color:#adbed2;text-align:left;scrollbar-width:thin}
+#download-feed strong{letter-spacing:1px;font-size:10px;padding:2px 0;color:#95cbea}
+#download-feed button{background:#14293c;color:#80f7d7;border:0;border-radius:6px;padding:7px;text-align:left;font-size:11px;cursor:pointer}
+#download-feed button:disabled{color:#e3be8c;cursor:default}
+#download-feed button:enabled:hover{background:#24506a}
+#flight-notice{position:absolute;top:100px;left:50%;transform:translateX(-50%);z-index:5;background:#74f3d5;color:#081f2b;border:0;border-radius:12px;font-weight:600;padding:12px;cursor:pointer;white-space:nowrap}
+

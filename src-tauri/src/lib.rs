@@ -1,3 +1,4 @@
+mod chrome_downloads;
 mod exports;
 mod hardware;
 mod inventory;

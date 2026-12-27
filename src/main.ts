@@ -1,4 +1,4 @@
-import type { Traffic, Trip } from "./city/traffic";
+import type { Traffic, Trip, ChromeDownload } from "./city/traffic";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { ActivityUpdate, applyActivity } from "./activity";
@@ -448,7 +448,7 @@ async function writeLocalExport(kind: "backup" | "diagnostics"): Promise<ExportR
     : {
         schemaVersion: 1,
         product: "AI City of My Computer",
-        version: "0.2.2",
+        version: "0.2.3",
         createdAt: new Date().toISOString(),
         platform: "Windows x64",
         inventory: {
@@ -628,6 +628,61 @@ function showRoutes(sample:Traffic,trips:Trip[]) {
   }
 }
 
+const monitorKey="ai-city-chrome-monitor";
+let monitorSince=Date.now();
+let previousDownloads:ChromeDownload[]|null=null;
+let flightTimeout=0;
+function replayDownload() {
+  if(settings.reducedMotion) {
+    showNotice("Turn off Reduced motion in Settings to replay a flight.");
+    return;
+  }
+  const trips=city.dispatch({io:0,files:[],received:0,watching:true,flight:"Chrome replay"},[]);
+  const plane=trips.find(t=>t.kind==="plane");
+  if(plane) followRoute(plane);
+}
+
+function downloadFeed(t:Traffic) {
+  const feed=required("download-feed");
+  const rows=t.chrome;
+  feed.hidden=false;
+  if(!rows){
+    feed.textContent=t.watching?"Chrome unavailable · Watching Downloads folder":"Download monitoring unavailable";
+    return;
+  }
+  const fresh=rows.filter(d=>d.state===1 && d.ended>=monitorSince &&
+    !previousDownloads?.some(p=>p.started===d.started && p.state===1 && p.ended===d.ended));
+  const latest=fresh[0];
+  if(latest){
+    t.flight="Chrome completed";
+    const banner=required("flight-notice");
+    banner.textContent="Chrome download complete · "+(settings.reducedMotion?"Dismiss":"Follow flight →");
+    banner.hidden=false;
+    banner.onclick=()=>{banner.hidden=true;if(!settings.reducedMotion) replayDownload();};
+    clearTimeout(flightTimeout);
+    flightTimeout=window.setTimeout(()=>banner.hidden=true,20000);
+  }
+  if(previousDownloads && JSON.stringify(rows)===JSON.stringify(previousDownloads) && feed.childElementCount) return;
+  previousDownloads=rows;
+  const heading=document.createElement("strong");
+  heading.textContent="CHROME  ·  LAST 24 HOURS";
+  feed.replaceChildren(heading);
+  if(!rows.length) feed.append("No recent downloads");
+  for(const d of rows){
+    const item=document.createElement("button");
+    const status=["In progress","Complete","Canceled","Interrupted"][d.state]??"Unknown";
+    const size=d.bytes>=1048576?(d.bytes/1048576).toFixed(1)+" MiB":d.bytes>=1024?(d.bytes/1024).toFixed(1)+" KiB":d.bytes+" B";
+    item.textContent=status+" · "+size+" · "+formatTime((d.ended>0?d.ended:d.started)/1000);
+    item.disabled=d.state!==1;
+    if(d.state===1){
+      item.textContent+="  ↗";
+      item.title="Replay Internet → Downloads";
+      item.onclick=replayDownload;
+    }
+    feed.append(item);
+  }
+}
+
 async function refreshActivity(): Promise<void> {
   if (sampleInFlight) return;
   sampleInFlight = true;
@@ -637,6 +692,8 @@ async function refreshActivity(): Promise<void> {
     processes=result.processes.sort((a,b)=>b.cpu-a.cpu || b.memory-a.memory);
     renderProcesses();
     const t = result.traffic;
+    if(watch && required<HTMLSelectElement>("watch").value==="on") downloadFeed(t);
+    else { t.files=[]; t.chrome=null; }
     showRoutes(t,city.dispatch(t,result.updates));
     required("traffic").textContent = (t.io/1048576).toFixed(1) + " MiB I/O since last sample" +
       (watch ? t.watching ? " · " + t.files.length + " new/growing files (max 12)" : " · Downloads unavailable" : "");
@@ -797,8 +854,17 @@ function bindControls(): void {
   required("airport").onclick=()=>{setCameraMode("fly");city.follow(null);};
   required("home").onclick=()=>setCameraMode("fly");
   const watch=required<HTMLSelectElement>("watch");
+  const watchLabel=()=>required("watch-switch").textContent=watch.value==="on"?"Downloads + Chrome · On":"Enable Downloads + Chrome";
+  watch.value=localStorage.getItem(monitorKey)==="on"?"on":"off";
+  watchLabel();
   const syncWatch=()=>{
-    required("watch-switch").textContent=watch.value==="on"?"Downloads monitor · On":"Enable Downloads monitor";
+    localStorage.setItem(monitorKey,watch.value);
+    previousDownloads=null;
+    monitorSince=Date.now();
+    required("download-feed").hidden=true;
+    required("download-feed").replaceChildren();
+    required("flight-notice").hidden=true;
+    watchLabel();
     void refreshActivity();
   };
   watch.onchange=syncWatch;

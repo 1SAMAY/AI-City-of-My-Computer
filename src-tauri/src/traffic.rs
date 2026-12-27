@@ -12,6 +12,7 @@ pub struct Traffic {
     received: u64,
     files: Vec<u64>,
     watching: bool,
+    chrome: Option<Vec<crate::chrome_downloads::Download>>,
 }
 type Files = HashMap<OsString, u64>;
 #[derive(Default)]
@@ -32,9 +33,15 @@ fn downloads() -> Option<Files> {
         if i >= 4096 {
             return None;
         }
-        let entry = entry.ok()?;
-        let info = entry.metadata().ok()?;
-        if info.is_file() {
+        let Ok(entry) = entry else { continue };
+        let Ok(info) = entry.metadata() else { continue };
+        if info.is_file()
+            && !entry
+                .file_name()
+                .to_string_lossy()
+                .to_ascii_lowercase()
+                .ends_with(".crdownload")
+        {
             files.insert(entry.file_name(), info.len());
         }
     }
@@ -86,6 +93,11 @@ pub fn sample(system: &System, watch: bool) -> Traffic {
         received,
         files,
         watching,
+        chrome: if watch {
+            crate::chrome_downloads::recent()
+        } else {
+            None
+        },
     }
 }
 

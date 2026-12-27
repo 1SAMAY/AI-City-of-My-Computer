@@ -15,7 +15,7 @@
       <header class="topbar">
         <div class="brand" aria-label="AI City of My Computer">
           <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
-          <span><strong>AI CITY</strong><small>LIVING CITY / 0.2.2</small></span>
+          <span><strong>AI CITY</strong><small>LIVING CITY / 0.2.3</small></span>
         </div>
         <div class="system-strip" aria-label="Live city status">
           <span><b id="app-count">0</b> BUILDINGS</span>
@@ -65,9 +65,9 @@
             <select id="sky"><option value="cycle">Day / night · 6 min</option><option value="night">Night</option><option value="day">Day</option></select>
           </label>
           <label><span>File activity</span>
-            <select id="watch"><option value="off">Process I/O only</option><option value="on">Also watch Downloads</option></select>
+            <select id="watch"><option value="off">Process I/O only</option><option value="on">Downloads + Chrome</option></select>
             <small id="traffic">Waiting for a sample…</small>
-            <small>Bikes below 1 MiB, trucks from 64 MiB. Flights estimate downloads from network and file activity.</small>
+            <small>Bikes below 1 MiB, trucks from 64 MiB. Chrome status uses the latest 12 download records from the last 24 hours across local profiles. Only times, sizes and status are shown.</small>
           </label>
           <label>
             <span>Graphics quality</span>
@@ -149,6 +149,7 @@
           <button id="airport">Air hub</button>
           <button id="home">Home</button>
         </nav>
+        <button id="flight-notice" hidden></button>
         <div id="notice" class="notice" role="status" aria-live="polite"></div>
         <div id="navigation-hint" class="navigation-hint">
           <span>WASD</span> MOVE <span>DRAG</span> LOOK <span>CLICK</span> INSPECT <span>ESC</span> CLOSE
@@ -162,7 +163,8 @@
           <h2>City traffic</h2>
           <div class="metrics"><span>Network in<b id="net-in">—</b></span><span>Process I/O<b id="io-total">—</b></span></div>
           <p id="route-note">Select a trip to follow it.</p>
-          <button id="watch-switch">Enable Downloads monitor</button>
+          <button id="watch-switch">Enable Downloads + Chrome</button>
+          <section id="download-feed" hidden aria-label="Chrome downloads"></section>
           <div id="trips"></div>
         </div>
         <div id="details-content" hidden>
@@ -201,7 +203,7 @@
         <li>Processes without reliable identity evidence always remain Unknown.</li>
       </ul>
       <p>No cloud AI, login, telemetry, analytics, or remote database is used.</p>
-      <p><strong>Version 0.2.2</strong> · Living City · Published by Samay · unsigned build</p>
+      <p><strong>Version 0.2.3</strong> · Living City · Published by Samay · unsigned build</p>
       <button id="finish-onboarding" class="primary-action" type="button">ENTER MY CITY</button>
     </dialog>
   </body>

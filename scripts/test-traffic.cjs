@@ -36,13 +36,18 @@ for(let i=0;i<100;i++){
 }
 fleet.dispatch({...sample,files:[1000],received:40000},[{...updates[1],launchedBy:updates[0].id}],4,null);
 assert.ok(fleet.moving.some(t=>t.to===updates[1].id && t.from===updates[0].id));
-fleet.tick(3,false);
+fleet.tick(6,false);
 assert.ok(fleet.moving.some(t=>t.kind==="plane" && t.mesh.position.y>40));
 fleet.tick(0,true);
 assert.equal(fleet.moving.length,0);
 fleet.dispatch({...sample,files:[1000]},[],4,null);
 assert.equal(fleet.moving[0].kind,"bike");
 assert.equal(fleet.moving[0].to,"downloads");
+fleet.tick(0,true);
+fleet.dispatch({...sample,flight:"Chrome completed",received:0,files:[25]},[],4,null);
+assert.equal(fleet.moving[0].kind,"plane");
+fleet.tick(15,false);
+assert.equal(fleet.moving.length,0);
 engine.dispose();
 console.log("Vehicle sizes, movement, reduced motion and pool limits passed");
 `;

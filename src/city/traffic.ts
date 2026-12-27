@@ -7,7 +7,8 @@ import type { Scene } from "@babylonjs/core/scene";
 import { Streets, distance, internet, downloads } from "./routes.js";
 import type { OrganizedCityPlan, Point2 } from "./organizedCity.js";
 
-export type Traffic = { io: number; received:number; files: number[]; watching: boolean };
+export interface ChromeDownload {started:number;ended:number;bytes:number;state:number}
+export type Traffic = { chrome?:ChromeDownload[]|null; flight?:string; io: number; received:number; files: number[]; watching: boolean };
 export type Kind = "plane" | "truck" | "bike" | "car";
 export function vehicle(bytes: number): Kind {
   return bytes >= 64 * 1048576 ? "truck" : bytes < 1048576 ? "bike" : "car";
@@ -142,10 +143,11 @@ export class Fleet {
       mesh.isPickable=false;
       mesh.position.set(path[0].x,kind==="plane"?14:0.15,path[0].z);
       mesh.rotation.y=Math.atan2(path[1].x-path[0].x,path[1].z-path[0].z);
-      this.moving.push({from,to,mesh,kind,reason,path,step:1,speed:kind==="truck"?14:kind==="bike"?22:18});
+      this.moving.push({from,to,mesh,kind,reason,path,step:1,speed:kind==="plane"?9:kind==="truck"?14:kind==="bike"?22:18});
     };
     const size=sample.files[0] ?? 0;
-    if(size && sample.received>=16384) start("internet","downloads","plane","Likely download");
+    if(sample.flight) start("internet","downloads","plane",sample.flight);
+    else if(size && sample.chrome==null && sample.received>=16384) start("internet","downloads","plane","Likely download");
     else if(size) start("core","downloads",vehicle(size),"File growth");
     for(const u of updates) if(u.launchedBy) start(u.launchedBy,u.id,"car","Process launch");
     const active=updates.filter(u=>u.active && ((u.io??0)>0 || (u.cpu??0)>0.01));

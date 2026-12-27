@@ -1,6 +1,6 @@
 [package]
 name = "ai-city"
-version = "0.2.2"
+version = "0.2.3"
 description = "Offline cyberpunk visualization of installed Windows applications"
 authors = ["Samay"]
 edition = "2024"
