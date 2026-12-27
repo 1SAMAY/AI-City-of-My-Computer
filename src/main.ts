@@ -51,7 +51,45 @@ interface InventoryResult {
   scannedAt: number;
 }
 
+interface RunningProcess { pid:number; name:string; appId:string|null; cpu:number; memory:number }
+let processes:RunningProcess[]=[];
+function renderProcesses() {
+  const list=required("process-list");
+  if(list.closest("section")?.hidden) return;
+  const query=required<HTMLInputElement>("process-search").value.toLowerCase().trim();
+  const rows=document.createDocumentFragment();
+  let visible=0;
+  for(const p of processes) {
+    const linked=apps.find(a=>a.id===p.appId);
+    const name=settings.privacy==="full" ? p.name || "System process" : "Process "+p.pid;
+    if(![name,String(p.pid),linked?privacyName(linked):""].join(" ").toLowerCase().includes(query)) continue;
+    const row=document.createElement(linked?"button":"div");
+    row.className="process-row";
+    const title=document.createElement("strong"),meta=document.createElement("small");
+    title.textContent=name;
+    meta.textContent="PID "+p.pid+" · "+p.cpu.toFixed(1)+"% · "+Math.round(p.memory/1048576)+" MiB";
+    row.append(title,meta);
+    if(linked){
+      const badge=document.createElement("small");
+      badge.textContent="↗ "+privacyName(linked);
+      row.append(badge);
+      row.onclick=()=>city.select(linked.id,true);
+    }
+    rows.append(row);
+    visible++;
+  }
+  required("process-count").textContent=visible+" / "+processes.length+" PROCESSES";
+  list.replaceChildren(rows);
+}
+
+function refreshNames() {
+  required("name-toggle").textContent=settings.privacy==="full"?"Full names on · Hide":"Show full names";
+  city.setNames(apps.map(a=>({id:a.id,name:privacyName(a)})));
+  renderProcesses();
+}
+
 interface ActivityResult {
+  processes:RunningProcess[];
   traffic: Traffic;
   updates: ActivityUpdate[];
   unknownProcessCount: number;
@@ -350,6 +388,7 @@ function renderAppList(): void {
     text.className = "app-row-copy";
     const title = document.createElement("strong");
     title.textContent = privacyName(app, app.id === selectedId);
+    button.title=title.textContent;
     const meta = document.createElement("small");
     meta.textContent = `${app.category} · ${app.sourceType}${app.active ? " · active" : ""}`;
     text.append(title, meta);
@@ -409,7 +448,7 @@ async function writeLocalExport(kind: "backup" | "diagnostics"): Promise<ExportR
     : {
         schemaVersion: 1,
         product: "AI City of My Computer",
-        version: "0.2.1",
+        version: "0.2.2",
         createdAt: new Date().toISOString(),
         platform: "Windows x64",
         inventory: {
@@ -542,6 +581,7 @@ async function refreshInventory(): Promise<void> {
       if (ensureLayout(result.apps, layout)) saveLayout();
       city.setApps(apps, layout);
     }
+    refreshNames();
     renderCategories();
     renderAppList();
     updateSummary();
@@ -589,11 +629,13 @@ function showRoutes(sample:Traffic,trips:Trip[]) {
 }
 
 async function refreshActivity(): Promise<void> {
-  if (!apps.length || sampleInFlight) return;
+  if (sampleInFlight) return;
   sampleInFlight = true;
   try {
     const watch = required<HTMLSelectElement>("watch").value === "on";
     const result = await invoke<ActivityResult>("sample_activity", { watch });
+    processes=result.processes.sort((a,b)=>b.cpu-a.cpu || b.memory-a.memory);
+    renderProcesses();
     const t = result.traffic;
     showRoutes(t,city.dispatch(t,result.updates));
     required("traffic").textContent = (t.io/1048576).toFixed(1) + " MiB I/O since last sample" +
@@ -611,6 +653,8 @@ async function refreshActivity(): Promise<void> {
   } catch (error) {
     unknownProcessCount = null;
     monitoringFailed = true;
+    processes=[];
+    renderProcesses();
     required("trips").replaceChildren();
     required("traffic").textContent = "Activity unavailable";
     city.updateActivity(applyActivity(apps, []));
@@ -707,8 +751,14 @@ function bindControls(): void {
 
   const privacy = required<HTMLSelectElement>("privacy");
   privacy.value = settings.privacy;
+  required("name-toggle").onclick=()=>{
+    privacy.value=settings.privacy==="full"?"generic":"full";
+    privacy.dispatchEvent(new Event("change"));
+  };
+  required("process-search").oninput=renderProcesses;
   privacy.addEventListener("change", () => {
     settings.privacy = privacy.value as PrivacyMode;
+    refreshNames();
     required("trips").replaceChildren();
     saveSettings();
     renderAppList();
@@ -726,11 +776,14 @@ function bindControls(): void {
     saveSettings();
   });
 
+  for(const button of document.querySelectorAll<HTMLButtonElement>("#walk-pad button"))
+    button.onclick=()=>city.walkStep(button.dataset.step!);
   const cameraButton = required<HTMLButtonElement>("camera-mode");
   const setCameraMode = (mode: CameraMode) => {
     cameraMode = mode;
     city.setCameraMode(mode);
     const walking = mode === "walk";
+    required("walk-pad").hidden=!walking;
     cameraButton.textContent = walking ? "Exit walk" : "Walk";
     cameraButton.dataset.mode = mode;
     cameraButton.setAttribute("aria-pressed", String(walking));
@@ -750,10 +803,11 @@ function bindControls(): void {
   };
   watch.onchange=syncWatch;
   required("watch-switch").onclick=()=>{watch.value=watch.value==="on"?"off":"on";syncWatch();};
-  for(const tab of ["apps","settings"]) required(tab+"-tab").onclick=()=>{
+  for(const tab of ["apps","process","settings"]) required(tab+"-tab").onclick=()=>{
     for(const section of document.querySelectorAll(".control-rail section"))
-      section.toggleAttribute("hidden",section.classList.contains("settings-section")!==(tab==="settings"));
-    for(const id of ["apps","settings"]) required(id+"-tab").classList.toggle("chosen",id===tab);
+      section.toggleAttribute("hidden",(section.classList.contains("settings-section")?"settings":section.classList.contains("process-section")?"process":"apps")!==tab);
+    for(const id of ["apps","process","settings"]) required(id+"-tab").classList.toggle("chosen",id===tab);
+    if(tab==="process") renderProcesses();
     document.querySelector(".control-rail")!.scrollTop=0;
   };
 

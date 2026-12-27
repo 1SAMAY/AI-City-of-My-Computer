@@ -1,4 +1,8 @@
-# AI City of My Computer · Living City v0.2.1 preview
+# AI City of My Computer · Living City v0.2.2 preview
+
+Use Apps → Show full names to display app names on nearby rooftops, in the app list and on routes. Processes lists running executables, including background services without an app match. Search by PID or name. Only confidently matched processes link to buildings. Process readings are sampled locally and are not saved to the database or included in diagnostic exports.
+
+Walk accepts WASD and arrow keys. Drag to look around, use Esc to leave, or switch directly to Tour. This build includes the Babylon collision coordinator required by Walk.
 
 Every application has a separate road-bounded block. The first refresh migrates older grouped plots, so some addresses change. Large inventories increase the grid density and can place apps outside their category's original district.
 

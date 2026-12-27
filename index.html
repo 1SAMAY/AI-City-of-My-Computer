@@ -15,7 +15,7 @@
       <header class="topbar">
         <div class="brand" aria-label="AI City of My Computer">
           <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
-          <span><strong>AI CITY</strong><small>LIVING CITY / 0.2.1</small></span>
+          <span><strong>AI CITY</strong><small>LIVING CITY / 0.2.2</small></span>
         </div>
         <div class="system-strip" aria-label="Live city status">
           <span><b id="app-count">0</b> BUILDINGS</span>
@@ -27,9 +27,15 @@
       </header>
 
       <aside class="control-rail" aria-label="City controls">
-        <nav class="tabs"><button id="apps-tab" class="chosen">Applications</button><button id="settings-tab">Settings</button></nav>
+        <nav class="tabs"><button id="apps-tab" class="chosen">Apps</button><button id="process-tab">Processes</button><button id="settings-tab">Settings</button></nav>
+        <section class="rail-section process-section" hidden>
+          <p class="eyebrow" id="process-count">RUNNING PROCESSES</p>
+          <input id="process-search" placeholder="Search process or PID" aria-label="Search process or PID" type="search">
+          <small>Includes background services. Linked rows open the app building.</small>
+          <div id="process-list"></div>
+        </section>
         <section class="rail-section scan-section">
-          <p class="eyebrow">CITY INDEX</p>
+          <button id="name-toggle" type="button" class="text-action">Show full names</button>
           <label class="search-field" for="search">
             <span aria-hidden="true">⌕</span>
             <input id="search" type="search" autocomplete="off" placeholder="Search applications" aria-keyshortcuts="/" />
@@ -123,12 +129,19 @@
 
       <main class="viewport">
         <canvas id="city-canvas" tabindex="0" aria-label="Interactive 3D city of installed applications" aria-describedby="navigation-hint"></canvas>
+        <div id="building-labels" aria-hidden="true"></div>
         <div class="viewport-frame" aria-hidden="true"></div>
         <div class="district-key" aria-label="District color key">
           <span class="cyan">Development</span>
           <span class="magenta">Gaming</span>
           <span class="violet">Creative</span>
           <span class="green">Communication</span>
+        </div>
+        <div id="walk-pad" hidden>
+          <button data-step="w" aria-label="Forward">↑</button>
+          <button data-step="a" aria-label="Left">←</button>
+          <button data-step="s" aria-label="Backward">↓</button>
+          <button data-step="d" aria-label="Right">→</button>
         </div>
         <nav class="camera-dock">
           <button id="overview">Map</button><button id="camera-mode" aria-pressed="false">Walk</button>
@@ -188,7 +201,7 @@
         <li>Processes without reliable identity evidence always remain Unknown.</li>
       </ul>
       <p>No cloud AI, login, telemetry, analytics, or remote database is used.</p>
-      <p><strong>Version 0.2.1</strong> · Living City · Published by Samay · unsigned build</p>
+      <p><strong>Version 0.2.2</strong> · Living City · Published by Samay · unsigned build</p>
       <button id="finish-onboarding" class="primary-action" type="button">ENTER MY CITY</button>
     </dialog>
   </body>

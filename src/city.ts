@@ -1,3 +1,4 @@
+import "@babylonjs/core/Collisions/collisionCoordinator";
 import { Fleet, type Traffic, type Source, type Trip } from "./city/traffic";
 import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
@@ -10,7 +11,7 @@ import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
 import "@babylonjs/core/Lights/Shadows/shadowGeneratorSceneComponent";
 import { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGenerator";
 import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
-import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Vector3, Matrix } from "@babylonjs/core/Maths/math.vector";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { MeshBuilder } from "@babylonjs/core/Meshes/meshBuilder";
@@ -88,6 +89,7 @@ export class CityRenderer {
   private selectedId: string | null = null;
   private paused = false;
   private reducedMotion = false;
+  private walkKeys=new Map<string,{held:boolean;until:number}>();
   private cameraMode: CameraMode = "fly";
   private tourActive = false;
   private tourStartedAt = 0;
@@ -177,6 +179,25 @@ export class CityRenderer {
     canvas.addEventListener("pointerdown", () => this.stopTour());
     canvas.addEventListener("wheel", () => this.stopTour());
     window.addEventListener("keydown", () => this.stopTour());
+    // Short taps can start and finish between two WebView animation frames.
+    const movement:Record<string,string>={KeyW:"w",KeyA:"a",KeyS:"s",KeyD:"d",
+      ArrowUp:"w",ArrowDown:"s",ArrowLeft:"a",ArrowRight:"d"};
+    const walkKey=(e:KeyboardEvent)=>movement[e.code] || movement[e.key] ||
+      ({w:"w",s:"s",a:"a",d:"d"} as Record<string,string>)[e.key.toLowerCase()];
+    window.addEventListener("keydown",e=>{
+      const key=walkKey(e);
+      if(!key || this.cameraMode!=="walk" || e.ctrlKey || e.altKey || e.metaKey ||
+        (e.target instanceof HTMLElement && e.target.matches("input,select,textarea,[contenteditable]"))) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if(!e.repeat) this.walkKeys.set(key,{held:true,until:performance.now()+130});
+    },true);
+    window.addEventListener("keyup",e=>{
+      const entry=this.walkKeys.get(walkKey(e));
+      if(entry) entry.held=false;
+    },true);
+    window.addEventListener("blur",()=>this.walkKeys.clear());
+    canvas.addEventListener("blur",()=>this.walkKeys.clear());
 
     window.addEventListener("resize", () => this.applyRenderScale());
     this.engine.runRenderLoop(this.renderFrame);
@@ -345,14 +366,24 @@ export class CityRenderer {
     if (reduced) this.stopTour();
   }
 
+  walkStep(key:string):void{
+    this.canvas.focus({preventScroll:true});
+    this.walkKeys.set(key,{held:false,until:performance.now()+300});
+  }
+
   setCameraMode(mode: CameraMode): void {
     this.stopTour();
+    this.walkKeys.clear();
     this.cameraMode = mode;
     const walking = mode === "walk";
-    this.camera.applyGravity = walking;
+    this.camera.cameraDirection.setAll(0);
+    this.camera.cameraRotation.setAll(0);
+    // Streets are flat. Clamp eye height instead of integrating gravity into the ground.
+    this.camera.applyGravity = false;
     this.camera.checkCollisions = walking;
     this.camera.speed = walking ? 0.75 : 2.2;
     if (walking) {
+      this.canvas.focus({preventScroll:true});
       if (this.home) {
         this.camera.position.set(this.home.x - 16, 2.2, this.home.z - 21);
         this.camera.setTarget(new Vector3(this.home.x, 5, this.home.z - 16));
@@ -377,6 +408,7 @@ export class CityRenderer {
   startTour(): boolean {
     if (this.reducedMotion) return false;
     this.setCameraMode("fly");
+    this.canvas.focus({preventScroll:true});
     this.tourActive = true;
     this.tourStartedAt = performance.now();
     this.onTourChange(true);
@@ -792,6 +824,46 @@ export class CityRenderer {
     this.camera.setTarget(target);
   }
 
+  private lastLabelTime=0;
+  private labels=new Map<string,HTMLSpanElement>();
+
+  setNames(apps:{id:string;name:string}[]):void {
+    const layer=document.getElementById("building-labels")!;
+    layer.replaceChildren();
+    this.labels.clear();
+    for(const app of apps){
+      const tag=document.createElement("span");
+      tag.textContent=app.name;
+      tag.hidden=true;
+      layer.append(tag);
+      this.labels.set(app.id,tag);
+    }
+  }
+
+  private positionLabels():void {
+    const width=this.canvas.clientWidth,height=this.canvas.clientHeight;
+    const viewport=this.camera.viewport.toGlobal(width,height);
+    const blocked:{x:number; y:number}[]=[];
+    const eye=this.camera.position;
+    const candidates=[...this.buildings].filter(([id])=>this.labels.has(id));
+    for(const tag of this.labels.values()) tag.hidden=true;
+    const priority=([id,m]:[string,Mesh])=>id===this.selectedId?-1:Vector3.DistanceSquared(eye,m.position);
+    candidates.sort((a,b)=>priority(a)-priority(b));
+    for(const [id,m] of candidates){
+      const roof=new Vector3(m.position.x,m.position.y*2+1.1,m.position.z);
+      const p=Vector3.Project(roof,Matrix.IdentityReadOnly,this.scene.getTransformMatrix(),viewport);
+      if(p.z<0 || p.z>1 || p.x<78 || p.x>width-78 || p.y<60 || p.y>height-86) continue;
+      if(blocked.some(b=>Math.abs(p.x-b.x)<158 && Math.abs(p.y-b.y)<28)) continue;
+      const tag=this.labels.get(id)!;
+      tag.hidden=false;
+      tag.style.left=Math.round(p.x)+"px";
+      tag.style.top=Math.round(p.y)+"px";
+      tag.classList.toggle("running",this.activeIds.has(id));
+      blocked.push(p);
+      if(blocked.length>=6) break;
+    }
+  }
+
   private render(now: number): void {
     const dt = this.lastRenderedAt ? Math.min(0.1,(now-this.lastRenderedAt)/1000) : 0;
     this.lighting(dt);
@@ -820,13 +892,29 @@ export class CityRenderer {
       this.camera.position.set(pose.x, pose.y, pose.z);
       this.camera.setTarget(new Vector3(0, pose.targetY, 0));
     }
-    this.camera.position.y = Math.max(this.cameraMode === "walk" ? 1.8 : 2.2, this.camera.position.y);
+    if(this.cameraMode==="walk"){
+      const down=(key:string)=>{
+        const k=this.walkKeys.get(key);
+        return k && (k.held || k.until>now) ? 1 : 0;
+      };
+      const forward=down("w")-down("s"), right=down("d")-down("a");
+      const step=dt*5.5/Math.max(1,Math.hypot(forward,right));
+      const yaw=this.camera.rotation.y;
+      this.camera.cameraDirection.set(
+        step*(Math.sin(yaw)*forward+Math.cos(yaw)*right),0,
+        step*(Math.cos(yaw)*forward-Math.sin(yaw)*right));
+      this.camera.position.y=1.9;
+    } else this.camera.position.y=Math.max(2.2,this.camera.position.y);
     if (!this.reducedMotion && this.glow.isEnabled) {
       this.pulse += this.engine.getDeltaTime() / 1000;
       this.glow.intensity = this.glowBaseIntensity + Math.sin(this.pulse * 1.8) * 0.06;
     }
     this.organizedEnvironment?.update(this.camera.position);
     this.scene.render();
+    if(now-this.lastLabelTime>80){
+      this.lastLabelTime=now;
+      this.positionLabels();
+    }
     if (now - this.lastStatsAt > 1000) {
       this.lastStatsAt = now;
       this.updateBuildingDetail();

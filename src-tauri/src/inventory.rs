@@ -75,7 +75,18 @@ pub struct ActivityUpdate {
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
+struct RunningProcess {
+    pid: u32,
+    name: String,
+    app_id: Option<String>,
+    cpu: f32,
+    memory: u64,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ActivityResult {
+    processes: Vec<RunningProcess>,
     updates: Vec<ActivityUpdate>,
     traffic: crate::traffic::Traffic,
     unknown_process_count: usize,
@@ -177,7 +188,20 @@ pub fn sample_activity(apps: &[AppRecord], watch: bool) -> ActivityResult {
             }
         }
     }
+    let processes = system
+        .processes()
+        .iter()
+        .map(|(&pid, process)| RunningProcess {
+            pid: pid.as_u32(),
+            name: process.name().to_string_lossy().into_owned(),
+            app_id: owners.get(&pid).map(|&i| apps[i].info.id.clone()),
+            cpu: (process.cpu_usage() / cores).clamp(0.0, 100.0),
+            memory: process.memory(),
+        })
+        .collect();
+
     ActivityResult {
+        processes,
         traffic: crate::traffic::sample(&system, watch),
         updates: apps
             .iter()
@@ -957,5 +981,23 @@ mod tests {
             activity.unknown_process_count
         );
         assert_eq!(activity.updates.len(), discovered.records.len());
+        assert!(!activity.processes.is_empty());
+        assert_eq!(
+            activity
+                .processes
+                .iter()
+                .filter(|p| p.app_id.is_none())
+                .count(),
+            activity.unknown_process_count
+        );
+        assert_eq!(
+            activity.processes.len(),
+            activity.unknown_process_count
+                + activity
+                    .updates
+                    .iter()
+                    .map(|u| u.matched_process_count)
+                    .sum::<usize>()
+        );
     }
 }
