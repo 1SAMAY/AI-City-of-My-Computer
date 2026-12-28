@@ -1,3 +1,4 @@
+import {Timeline,type Sample,type Layer} from "./timeline";
 import { identity, type RunningProcess } from "./city/people";
 import type { Traffic, Trip, ChromeDownload } from "./city/traffic";
 import { invoke } from "@tauri-apps/api/core";
@@ -436,7 +437,7 @@ function renderSubject(target:string|Trip){
     title.textContent="PEDESTRIAN · PROCESS";
     name.textContent=p && settings.privacy==="full" ? p.name || "System process" : "Process "+target.split(":")[0];
     live=!!p;
-    state.textContent=p?"RUNNING":monitoringFailed?"UNAVAILABLE":"ENDED";
+    state.textContent=p?(replay?"IN SAMPLE":"RUNNING"):monitoringFailed?"UNAVAILABLE":"ENDED";
     if(p){
       appId=p.appId??undefined;
       field("Occupation",p.role??"Employee");
@@ -486,10 +487,11 @@ function renderDetails(): void {
   required("details-content").toggleAttribute("hidden", !app);
   if (!app) return;
 
+  appChart(app.id);
   const reveal = settings.privacy !== "generic";
   required("detail-name").textContent = privacyName(app, true);
   required("detail-category").textContent = app.category;
-  required("detail-state").textContent = app.active ? "ACTIVE NOW" : "STANDBY";
+  required("detail-state").textContent = app.active ? replay?"ACTIVE IN SAMPLE":"ACTIVE NOW" : "STANDBY";
   required("detail-state").classList.toggle("live", app.active);
   required("detail-publisher").textContent = reveal ? app.publisher || "Unknown publisher" : "Hidden by privacy mode";
   required("detail-version").textContent = reveal ? app.version || "Not reported" : "Hidden by privacy mode";
@@ -526,7 +528,7 @@ async function writeLocalExport(kind: "backup" | "diagnostics"): Promise<ExportR
     : {
         schemaVersion: 1,
         product: "AI City of My Computer",
-        version: "0.3.2",
+        version: "0.4.0",
         createdAt: new Date().toISOString(),
         platform: "Windows x64",
         inventory: {
@@ -625,7 +627,7 @@ function updateTourControl(active: boolean): void {
 }
 
 async function refreshInventory(quiet=false): Promise<void> {
-  if (inventoryBusy) return;
+  if (inventoryBusy || replay) return;
   inventoryBusy = true;
   const refresh = required<HTMLButtonElement>("refresh");
   refresh.disabled = true;
@@ -635,6 +637,7 @@ async function refreshInventory(quiet=false): Promise<void> {
     const result = await invoke<InventoryResult>("refresh_inventory");
     hiddenComponentCount = result.hiddenCount;
     inventoryWarnings = result.warnings;
+    if(replay)return;
     if(quiet && apps.length===result.apps.length && result.apps.every((a,i)=>apps[i].id===a.id && apps[i].version===a.version))return;
     apps = result.apps.map((app) => ({ ...app, active: false, matchedProcessCount: 0 }));
     if (layoutDocument.activeEngine !== "legacy") {
@@ -677,7 +680,7 @@ async function refreshInventory(quiet=false): Promise<void> {
     showNotice(`Inventory failed: ${String(error)}`, "error");
   } finally {
     inventoryBusy = false;
-    refresh.disabled = false;
+    refresh.disabled = !!replay;
     refresh.textContent = "REFRESH CITY";
   }
 }
@@ -763,36 +766,141 @@ function downloadFeed(t:Traffic) {
   }
 }
 
+const log40=new Timeline();
+let replay:Sample|null=null,playing=0,layer:Layer="city";
+let playlist:Sample[]=[];
+function trend(canvas:HTMLCanvasElement,points:number[][],maximum:number[],labels=false){
+  const ctx=canvas.getContext("2d")!,w=canvas.width,h=canvas.height;
+  ctx.clearRect(0,0,w,h);
+  ctx.strokeStyle="#19324a";ctx.lineWidth=1;
+  for(let j=1;j<4;j++){ctx.beginPath();ctx.moveTo(0,j*h/4);ctx.lineTo(w,j*h/4);ctx.stroke()}
+  ["#58edd2","#ffbd65"].forEach((color,i)=>{
+    ctx.strokeStyle=ctx.fillStyle=color;ctx.lineWidth=2.5;ctx.beginPath();
+    if(labels){ctx.font="bold 15px Segoe UI";ctx.fillText((i?"RAM ":"CPU ")+maximum[i].toFixed(1)+(i?" MiB":"%")+" peak",i*137+6,18)}
+    points.forEach((p,j)=>ctx.lineTo(3+j*(w-6)/Math.max(points.length-1,1),h-4-p[i]*(h-(labels?30:8))/Math.max(0.01,maximum[i])));
+    ctx.stroke();
+  });
+}
+function appChart(id:string){
+  const list=replay?playlist:log40.all();
+  const end=replay?list.indexOf(replay)+1:list.length;
+  const points=list.slice(Math.max(0,end-60),end).map(row=>{
+    const u=row.updates.find(a=>a.id===id);
+    return [u?.cpu??0,(u?.memory??0)/1048576];
+  });
+  trend(required<HTMLCanvasElement>("app-trace"),points,[0,1].map(i=>Math.max(0,...points.map(p=>p[i]))),true);
+}
+function rank40(){
+  const el=required("leaders");el.replaceChildren();
+  if(layer==="city")return;
+  const amount=(a:AppView)=>layer==="cpu"?a.cpu??0:(a.memory??0)/1048576;
+  for(const a of apps.filter(a=>a.active).sort((a,b)=>amount(b)-amount(a)).slice(0,3)){
+    const b=document.createElement("button"),name=document.createElement("span"),value=document.createElement("b");
+    name.textContent=privacyName(a);
+    value.textContent=amount(a).toFixed(layer==="cpu"?1:0)+(layer==="cpu"?"%":" MiB");
+    b.append(name,value);b.onclick=()=>{required("home").click();city.select(a.id,true)};el.append(b);
+  }
+}
+function lens40(mode:Layer){
+  layer=mode;city.setLayer(mode);
+  for(const b of document.querySelectorAll<HTMLButtonElement>("[data-lens]"))b.setAttribute("aria-pressed",String(b.dataset.lens===mode));
+  required("scale-key").hidden=mode==="city";
+  document.querySelector<HTMLElement>(".district-key")!.hidden=mode!=="city";
+  required("scale-text").textContent=mode==="cpu"?"CPU · <0.5 / 0.5 / 2 / 5 / 15%+":"RAM · <64 / 64 / 256 / 512 / 1024+ MiB";
+  rank40();
+}
+function timelineView(){
+  if(required("timeline").hidden)return;
+  const list=replay?playlist:log40.all(),seek=required<HTMLInputElement>("seek");
+  seek.max=String(Math.max(0,list.length-1));seek.disabled=list.length<2;
+  seek.value=String(replay?list.indexOf(replay):list.length-1);
+  required("cursor").textContent=replay?"Replay · "+formatTime(replay.sampledAt):"Live · "+(list.length?formatTime(list[list.length-1].sampledAt):"Waiting");
+  required("span40").textContent=list.length?list.length+" samples from "+formatTime(list[0].sampledAt):"";
+  required("play40").textContent=playing?"Pause":"Play";
+  trend(required<HTMLCanvasElement>("trace"),list.map(s=>[s.traffic.station?.cpu??0,s.traffic.station?.ram??0]),[100,100]);
+}
+function present40(frame:Sample){
+  processes=frame.processes;
+  const t=frame.traffic,v=t.station;
+  stationDisplay(t,frame.sampledAt);
+  required("total-cpu").textContent=v?Math.round(v.cpu)+"%":"—";
+  required("total-ram").textContent=v?Math.round(v.ram)+"%":"—";
+  required("route-title").textContent=replay?"REPLAY · "+formatTime(frame.sampledAt):"LIVE ROUTES";
+  required("render-state").textContent=replay?"REPLAY":paused?"RENDER PAUSED":"RENDER LIVE";
+  required("traffic").textContent=volume(t.io)+" I/O in sample"+(replay?" · Replay":t.watching?" · Downloads on":"");
+  city.syncPeople(processes);
+  city.updateActivity(applyActivity(apps,frame.updates));
+  showRoutes(t,city.dispatch(t,frame.updates));
+  unknownProcessCount=frame.unknownProcessCount;
+  required("unknown-count").textContent=String(unknownProcessCount);
+  required("last-sample").textContent=formatTime(frame.sampledAt);
+  updateSummary();renderAppList();renderProcesses();renderDetails();rank40();timelineView();
+}
+function wire40(){
+  const panel=required("timeline"),seek=required<HTMLInputElement>("seek");
+  const stop=()=>{clearInterval(playing);playing=0};
+  const live=()=>{
+    stop();replay=null;playlist=[];document.body.classList.remove("rewind");
+    required<HTMLButtonElement>("refresh").disabled=inventoryBusy;
+    city.clearTrips();
+    if(log40.latest)present40(log40.latest);
+    if(monitoringFailed)void refreshActivity();
+  };
+  const jump=(i:number)=>{
+    if(!replay)playlist=log40.all();
+    if(!playlist[i])return;
+    replay=playlist[i];document.body.classList.add("rewind");
+    required<HTMLButtonElement>("refresh").disabled=true;
+    required("flight-notice").hidden=true;
+    city.clearTrips();present40(replay);
+  };
+  for(const b of document.querySelectorAll<HTMLButtonElement>("[data-lens]"))b.onclick=()=>lens40(b.dataset.lens as Layer);
+  required("history-toggle").onclick=()=>{
+    panel.hidden=!panel.hidden;
+    required("history-toggle").setAttribute("aria-expanded",String(!panel.hidden));
+    if(panel.hidden && replay)live();
+    if(!panel.hidden){required("studio").hidden=true;required("map30").hidden=true;timelineView()}
+  };
+  seek.oninput=()=>{stop();jump(Number(seek.value))};
+  required("live40").onclick=live;
+  required("clear40").onclick=()=>{
+    live();log40.clear();changes.length=0;history30.clear();lastActive=undefined;
+    required("reply").textContent="Session history cleared.";timelineView();renderDetails();void refreshActivity();
+  };
+  required("play40").onclick=()=>{
+    if(playing){stop();timelineView();return}
+    if(log40.length<2){showNotice("Wait for two activity samples to replay.");return}
+    if(!replay || replay===playlist[playlist.length-1])jump(0);
+    playing=window.setInterval(()=>{
+      if(paused)return;
+      const n=playlist.indexOf(replay!)+1;
+      if(n>=playlist.length){stop();timelineView()}else jump(n);
+    },1000);
+    timelineView();
+  };
+}
+
 async function refreshActivity(): Promise<void> {
   if (sampleInFlight) return;
   sampleInFlight = true;
   try {
     const watch = required<HTMLSelectElement>("watch").value === "on";
     const result = await invoke<ActivityResult>("sample_activity", { watch });
-    processes=result.processes;
-    stationSample(result.traffic,result.updates);
-    city.syncPeople(result.processes);
-    processes=result.processes.sort((a,b)=>b.cpu-a.cpu || b.memory-a.memory);
-    renderProcesses();
-    const t = result.traffic;
-    if(watch && required<HTMLSelectElement>("watch").value==="on") downloadFeed(t);
-    else { t.files=[]; t.chrome=null; }
-    showRoutes(t,city.dispatch(t,result.updates));
-    required("traffic").textContent = (t.io/1048576).toFixed(1) + " MiB I/O since last sample" +
-      (watch ? t.watching ? " · " + t.files.length + " new/growing files (max 12)" : " · Downloads unavailable" : "");
-    unknownProcessCount = result.unknownProcessCount;
-    const recovered = monitoringFailed;
-    monitoringFailed = false;
-    city.updateActivity(applyActivity(apps, result.updates));
-    required("unknown-count").textContent = String(result.unknownProcessCount);
-    required("last-sample").textContent = formatTime(result.sampledAt);
-    updateSummary();
-    renderAppList();
-    renderDetails();
+    stationSample(result.traffic,result.updates,result.processes);
+    result.processes.sort((a,b)=>b.cpu-a.cpu || b.memory-a.memory);
+    const t=result.traffic;
+    if(watch && required<HTMLSelectElement>("watch").value==="on")downloadFeed(t);
+    else {t.files=[];t.chrome=null}
+    const frame=log40.add(result);
+    const recovered=monitoringFailed;
+    monitoringFailed=false;
+    if(replay)return;
+    present40(frame);
     if (recovered) showNotice("Activity monitoring recovered; live building state is current.");
   } catch (error) {
-    unknownProcessCount = null;
     monitoringFailed = true;
+    if(replay)return;
+    unknownProcessCount = null;
     processes=[];
     city.syncPeople([]);
     renderProcesses();
@@ -819,7 +927,7 @@ function setPaused(value: boolean): void {
   if (paused === value) return;
   paused = value;
   city.setPaused(paused);
-  required("render-state").textContent = paused ? "RENDER PAUSED" : "RENDER LIVE";
+  required("render-state").textContent = replay?"REPLAY":paused ? "RENDER PAUSED" : "RENDER LIVE";
   required("render-state").classList.toggle("paused", paused);
 }
 
@@ -839,15 +947,17 @@ async function bindWindowState(): Promise<void> {
 const history30=new Map<string,number[][]>();
 const changes:{time:Date;label:string;id:string}[]=[];
 let lastActive:Map<string,boolean>|undefined;
-function stationSample(t:Traffic,updates:ActivityUpdate[]){
+function stationDisplay(t:Traffic,stamp:number){
   const v=t.station;
   const percent=(x:number|null)=>x==null?"N/A":Math.round(x)+"%";
   if(v)required("vitals").textContent=[
     "Power plant "+percent(v.cpu)+"  ·  RAM "+percent(v.ram)+"  ·  GPU peak engine "+percent(v.gpu),
     "Fullest disk "+percent(v.disk)+"  ·  CPU "+(v.temp==null?"sensor unavailable":Math.round(v.temp)+"°C"),
     "Removable drives "+v.removable+"  ·  Radio "+(v.bluetooth?"detected":"unavailable")+"  ·  Bin "+(v.recycled??"—"),
-    "Outbound "+volume(t.sent??0)+"  ·  "+new Date().toLocaleTimeString()
+    "Outbound "+volume(t.sent??0)+"  ·  "+formatTime(stamp)
   ].join("\n");
+}
+function stationSample(t:Traffic,updates:ActivityUpdate[],processes:RunningProcess[]){
   const next=new Map(updates.map(u=>[u.id,u.active]));
   if(lastActive){
     for(const [id,active] of next){
@@ -872,7 +982,10 @@ function stationSample(t:Traffic,updates:ActivityUpdate[]){
 }
 function graph(target:string|Trip){
   const canvas=required<HTMLCanvasElement>("spark");
-  const data=typeof target==="string"?history30.get(target):undefined;
+  const data=typeof target==="string"?replay?playlist.slice(Math.max(0,playlist.indexOf(replay)-35),playlist.indexOf(replay)+1).map(s=>{
+    const p=s.processes.find(p=>identity(p)===target);
+    return [p?.cpu??0,(p?.memory??0)/1048576];
+  }):history30.get(target):undefined;
   canvas.hidden=!data;
   if(!data)return;
   const g=canvas.getContext("2d")!;
@@ -893,15 +1006,32 @@ function tools30(mode:(m:CameraMode)=>void){
   function answer(q:string){
     q=q.trim().toLowerCase();
     const title=(p:RunningProcess)=>settings.privacy==="full"?p.name:"PID "+p.pid;
+    if(q==="cpu map" || q==="memory map" || q==="normal map"){
+      lens40(q==="cpu map"?"cpu":q==="memory map"?"ram":"city");panel.hidden=true;return;
+    }
+    if(q==="show hardware" || q==="go home" || q==="start tour"){
+      panel.hidden=true;required(q==="go home"?"home":q==="start tour"?"tour-mode":"systems").click();return;
+    }
+    if(/biggest|largest|most active/.test(q)){
+      const score=(a:AppView)=>q.includes("active")?a.cpu??0:a.installedSizeBytes??0;
+      const best=[...apps].sort((a,b)=>score(b)-score(a))[0];
+      if(best && score(best)>0)go(best.id);else reply.textContent="No matching measurement yet.";return;
+    }
+    if(/report|summary/.test(q)){
+      const data=replay?playlist.slice(0,playlist.indexOf(replay)+1):log40.all();
+      const stats=data.map(r=>r.traffic.station).filter(v=>!!v);
+      if(!stats.length){reply.textContent="Waiting for readings.";return}
+      reply.textContent=stats.length+" session samples · CPU peak "+Math.round(Math.max(...stats.map(v=>v.cpu)))+"% · RAM peak "+Math.round(Math.max(...stats.map(v=>v.ram)))+"% · "+processes.length+" processes in this sample.";return;
+    }
     if(/change|today|recent/.test(q)){
       const date=new Date().toDateString();
-      reply.textContent="Today · this session\n"+(changes.filter(c=>c.time.toDateString()===date).slice(0,12).map(c=>c.time.toLocaleTimeString()+" "+c.label+" "+(apps.some(a=>a.id===c.id)?routeName(c.id):"application")).join("\n")||"No changes observed.");
+      reply.textContent="Today · this session\n"+(changes.filter(c=>c.time.toDateString()===date && (!replay || c.time.getTime()<(replay.sampledAt+1)*1000)).slice(0,12).map(c=>c.time.toLocaleTimeString()+" "+c.label+" "+(apps.some(a=>a.id===c.id)?routeName(c.id):"application")).join("\n")||"No changes observed.");
     }else if(/background|running|services/.test(q)){
       reply.textContent=processes.length+" running processes including background services. Open Processes for the complete list.\n"+processes.slice(0,8).map(title).join(", ");
       required("process-tab").click();
     }else if(/ram\b|memory|slow|cpu|load/.test(q)){
       const memory=/ram\b|memory/.test(q);
-      reply.textContent="Highest "+(memory?"RAM":"CPU")+" use right now\n"+[...processes].sort((a,b)=>memory?b.memory-a.memory:b.cpu-a.cpu).slice(0,6).map(p=>title(p)+" · "+(memory?Math.round(p.memory/1048576)+" MiB":p.cpu.toFixed(2)+"%")).join("\n");
+      reply.textContent="Highest "+(memory?"RAM":"CPU")+" use in sample\n"+[...processes].sort((a,b)=>memory?b.memory-a.memory:b.cpu-a.cpu).slice(0,6).map(p=>title(p)+" · "+(memory?Math.round(p.memory/1048576)+" MiB":p.cpu.toFixed(2)+"%")).join("\n");
     }else{
       const term=q.replace(/^(take me to|go to|show me|fly to|find)\s+/,"").replace(/[?.!]$/,"");
       const a=term && apps.find(a=>privacyName(a).toLowerCase().includes(term));
@@ -909,14 +1039,26 @@ function tools30(mode:(m:CameraMode)=>void){
     }
   }
   for(const id of ["cpu","ram","bg","today"])required(id+"Q").onclick=()=>answer(id==="bg"?"background":id);
+  const voice=required<HTMLButtonElement>("speak40");
+  voice.onclick=async()=>{
+    if(voice.disabled)return;
+    voice.disabled=true;voice.textContent="Listening…";
+    try{
+      const phrase=await invoke<string>("listen_once");
+      ask.value=phrase;answer(phrase);
+    }catch(e){reply.textContent=String(e)}
+    finally{voice.disabled=false;voice.textContent="Voice command"}
+  };
   ask.onkeydown=e=>{if(e.key==="Enter")answer(ask.value)};
   required("search").addEventListener("keydown",e=>{if(e.key==="Enter" && filteredApps()[0])go(filteredApps()[0].id)});
   required("tools").onclick=()=>{panel.hidden=!panel.hidden;if(!panel.hidden)map.hidden=true;};
   required("drive").onclick=()=>{mode("fly");city.drive();panel.hidden=true;required("navigation-hint").textContent="W / S ACCELERATE · A / D STEER · ESC EXIT";};
   required("drone").onclick=()=>{mode("fly");panel.hidden=true;required("city-canvas").focus();required("navigation-hint").textContent="WASD FLY · E / Q ALTITUDE · DRAG LOOK";};
+  required("garden").onclick=()=>{mode("fly");panel.hidden=true;if(!city.garden())showNotice("No large park fits this layout.")};
   required("systems").onclick=()=>{mode("fly");city.hardware();panel.hidden=true};
   required("enter").onclick=()=>{mode("walk");city.enter();panel.hidden=true};
   required("open-app").onclick=async()=>{
+    if(replay)return;
     if(!selectedId || settings.privacy==="generic"){showNotice("Show application names before opening a shortcut.");return;}
     try{await invoke("open_application",{id:selectedId})}catch(e){showNotice(String(e),"warning")}
   };
@@ -949,16 +1091,17 @@ function tools30(mode:(m:CameraMode)=>void){
       if(wall||backdrop){
         if(wall && !settings.reducedMotion){mode("fly");city.startTour()}
         await appWindow.setAlwaysOnBottom(wall);backdrop=wall;
-        await appWindow.setFullscreen(wall);
+        await appWindow.setFullscreen(wall);city.backdrop=wall;
         if(!wall)city.stopTour();
       }
-    }catch(e){document.body.classList.remove("photo");await appWindow.setAlwaysOnBottom(false);showNotice(String(e),"warning")}
+    }catch(e){city.backdrop=false;backdrop=false;document.body.classList.remove("photo");await appWindow.setAlwaysOnBottom(false);showNotice(String(e),"warning")}
     window.dispatchEvent(new Event("resize"));
   };
   required("photo").onclick=()=>void photo(true);
   required("wall").onclick=()=>void photo(true,true);
   document.addEventListener("keydown",e=>{
     if(e.key!=="Escape")return;
+    if(!required("timeline").hidden)required("history-toggle").click();
     if(document.body.classList.contains("photo")){e.stopImmediatePropagation();void photo(false)}
     else if(city.driving)mode("fly");
     panel.hidden=map.hidden=true;
@@ -966,8 +1109,9 @@ function tools30(mode:(m:CameraMode)=>void){
   const coords=required<HTMLInputElement>("solar");
   coords.onchange=()=>{
     const pair=coords.value.split(",").map(s=>s.trim()?Number(s):NaN);
-    city.coordinates=pair.length===2 && Math.abs(pair[0])<=90 && Math.abs(pair[1])<=180?[pair[0],pair[1]]:undefined;
-    required("sun-note").textContent=city.coordinates?"Solar lighting enabled in Local time.":"Using 6 am / 6 pm · enter two decimal coordinates.";
+    const coordinates:[number,number]|undefined=pair.length===2 && Math.abs(pair[0])<=90 && Math.abs(pair[1])<=180?[pair[0],pair[1]]:undefined;
+    city.setCoordinates(coordinates);
+    required("sun-note").textContent=coordinates?"Solar lighting enabled in Local time.":"Using 6 am / 6 pm · enter two decimal coordinates.";
   };
   const weather=required<HTMLSelectElement>("weather");
   weather.onchange=()=>city.weather=weather.value;
@@ -1050,7 +1194,7 @@ function bindControls(): void {
   required("process-search").oninput=renderProcesses;
   privacy.addEventListener("change", () => {
     required("reply").textContent="Ask about your PC.";
-    settings.privacy = privacy.value as PrivacyMode;
+    settings.privacy = privacy.value as PrivacyMode;rank40();
     refreshNames();
     required("trips").replaceChildren();
     saveSettings();
@@ -1084,6 +1228,7 @@ function bindControls(): void {
       ? "WASD WALK · DRAG LOOK · ESC EXIT WALK"
       : "WASD MOVE · DRAG LOOK · CLICK INSPECT · ESC CLOSE";
   };
+  wire40();
   tools30(setCameraMode);
   cameraButton.addEventListener("click", () => setCameraMode(cameraMode === "walk" ? "fly" : "walk"));
   setCameraMode("fly");
@@ -1101,6 +1246,7 @@ function bindControls(): void {
   watch.value=localStorage.getItem(monitorKey)==="on"?"on":"off";
   watchLabel();
   const syncWatch=()=>{
+    if(replay)required("live40").click();
     localStorage.setItem(monitorKey,watch.value);
     previousDownloads=null;
     monitorSince=Date.now();
@@ -1168,6 +1314,7 @@ async function start(): Promise<void> {
     (stats) => {
       latestRenderStats = stats;
       required("fps").textContent = String(stats.currentFps);
+      if(city.backdrop)return;
       const renderScaleAdapted = city.adaptRenderScale(stats.averageFps);
       if (renderScaleAdapted) {
         showNotice(`Auto render scale adjusted for sustained ${stats.averageFps} FPS performance.`);

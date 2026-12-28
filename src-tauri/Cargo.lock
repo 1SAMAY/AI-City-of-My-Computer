@@ -19,7 +19,7 @@ dependencies = [
 
 [[package]]
 name = "ai-city"
-version = "0.3.2"
+version = "0.4.0"
 dependencies = [
  "rusqlite",
  "serde",
@@ -28,6 +28,7 @@ dependencies = [
  "tauri",
  "tauri-build",
  "windows 0.62.2",
+ "windows-collections 0.3.2",
  "winreg 0.56.0",
 ]
 

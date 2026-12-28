@@ -1,3 +1,4 @@
+import {intensity,type Layer} from "./timeline";
 import { solarLight } from "./city/sun";
 import { Campus } from './city/campus';
 import { model } from './city/traffic';
@@ -74,7 +75,15 @@ import { COLORS } from "./city/palette.js";
 export class CityRenderer {
   sky = "local";
   weather="clear";
-  coordinates?:[number,number];
+  private coordinates?:[number,number];
+  setCoordinates(value?:[number,number]){this.coordinates=value;this.lastMinute=-1}
+  garden(){
+    const p=this.organizedEnvironment?.nearestGarden(this.camera.position);
+    if(!p)return false;
+    this.camera.position.set(p.x-6,3.6,p.z-5);
+    this.camera.setTarget(p.add(new Vector3(0,0.64,0)));
+    return true;
+  }
   hardware(){
     this.camera.position.set(4,79,-145);
     this.camera.setTarget(new Vector3(0,5,-25));
@@ -82,6 +91,7 @@ export class CityRenderer {
   private campus:Campus;
   private car:Mesh;
   private speed=0;
+  private spin=0;
   private indoor=false;
   private transitions=new Map<string,{actor:ReturnType<typeof figure>;t:number;exit:boolean;build:boolean;remove:boolean;body:Mesh}>();
   private sampled=false;
@@ -180,9 +190,10 @@ export class CityRenderer {
   private renderScalePercent = 83;
   private readonly frameLimiter = new FrameLimiter();
   private readonly renderScaleGovernor = new AdaptiveRenderScaleGovernor();
+  backdrop=false;
   private readonly renderFrame = () => {
     const now = performance.now();
-    const cap = this.frameRateMode === "display"
+    const cap = this.backdrop?30:this.frameRateMode === "display"
       ? null
       : frameRateCap(this.frameRateMode, this.displayRefreshRate);
     if (this.frameLimiter.shouldRender(now, cap)) this.render(now);
@@ -247,7 +258,7 @@ export class CityRenderer {
     this.trimPaint.emissiveColor=new Color3(0.32,0.32,0.32);
     this.trimPaint.specularColor=new Color3(0.12,0.12,0.12);
     this.trimPaint.backFaceCulling=false;
-    this.car=model(this.scene,"car",this.trimPaint);
+    this.car=model(this.scene,"car",this.trimPaint);this.fleet.player=this.car;
     this.campus=new Campus(this.scene);
     for(const m of this.scene.meshes)if(m instanceof Mesh && m.material?.name==="civic")this.glow.addExcludedMesh(m);
     this.createGround(organizedPlan);
@@ -388,9 +399,22 @@ export class CityRenderer {
     this.orbitAngle=null;
   }
 
-  updateActivity(updates: Array<{ id: string; active: boolean; cpu?: number }>): void {
+  private layer:Layer="city";
+  private usage=new Map<string,{active:boolean;memory?:number;cpu?:number}>();
+  setLayer(mode:Layer){
+    this.layer=mode;
+    this.updateMaterials();
+  }
+  clearTrips(){
+    this.following=null;
+    this.fleet.clear();
+    this.sampled=false;
+  }
+  updateActivity(updates: Array<{ id: string; active: boolean; cpu?: number;memory?:number }>): void {
+    this.usage.clear();
     this.busy.clear();
     for (const update of updates) {
+      this.usage.set(update.id,update);
       const body=this.buildings.get(update.id);
       if(this.sampled && body && this.activeIds.has(update.id)!==update.active)this.change(update.id,body,!update.active);
       if (update.active && (update.cpu ?? 0) >= 5) this.busy.add(update.id);
@@ -406,7 +430,7 @@ export class CityRenderer {
     if (id && !this.buildings.has(id)) id = null;
     this.selectedId = id;
     this.updateMaterials();
-    if(id && focus && this.driving)this.car.isVisible=false;
+    if(id && focus && this.driving){this.car.isVisible=false;this.fleet.motors.hide(this.car)}
     if (id && focus && this.cameraMode === "fly") this.focus(id);
     this.onSelect(id);
   }
@@ -461,10 +485,16 @@ export class CityRenderer {
     }
   }
 
+  private lastMinute=-1;
+  private localSun=0;
   private lighting(dt: number): void {
     if (!this.reducedMotion && this.sky === "cycle") this.cycleTime += dt;
-    const now=new Date();
-    const local=solarLight(now,this.coordinates);
+    const minute=Math.floor(Date.now()/60000);
+    if(this.lastMinute!==minute){
+      this.localSun=solarLight(new Date(),this.coordinates);
+      this.lastMinute=minute;
+    }
+    const local=this.localSun;
     const day = this.sky==="local"?local:this.sky === "day" ? 1 : this.sky === "night" ? 0 :
       (1 - Math.cos(this.cycleTime * Math.PI / 180)) / 2;
     if(this.indoor){this.directional.intensity=0.38;this.lastSky=-1;return}
@@ -515,7 +545,7 @@ export class CityRenderer {
   setCameraMode(mode: CameraMode): void {
     this.stopTour();
     this.walkKeys.clear();
-    this.indoor=false;this.car.isVisible=false;
+    this.indoor=false;this.car.isVisible=false;this.fleet.motors.hide(this.car);
     this.cameraMode = mode;
     const walking = mode === "walk";
     this.camera.cameraDirection.setAll(0);
@@ -888,10 +918,23 @@ export class CityRenderer {
     return material;
   }
 
+  private heatMaterial(level:number){
+    const key="load-"+level;
+    const existing=this.materials.get(key);
+    if(existing)return existing;
+    const tint=Color3.FromHexString(["#23374f","#32c7ff","#19ebbe","#f2d669","#ff8049","#fb325d"][level]);
+    const m=new StandardMaterial(key,this.scene);
+    m.diffuseColor=tint.scale(0.38);
+    m.emissiveColor=tint.scale(level?0.6:0.24);
+    m.specularColor=Color3.Black();
+    if(this.organizedPlan)m.emissiveTexture=this.facade(level>0);
+    this.materials.set(key,m);
+    return m;
+  }
   private updateMaterials(): void {
     for (const [id, mesh] of this.buildings) {
       const state = id === this.selectedId ? "selected" : this.busy.has(id) ? "busy" : this.activeIds.has(id) ? "active" : "idle";
-      mesh.material = this.material(this.appCategories.get(id) ?? "Other", state);
+      mesh.material = this.layer==="city"?this.material(this.appCategories.get(id) ?? "Other", state):this.heatMaterial(intensity(this.layer,this.usage.get(id)??{active:false}));
       const selectedScale = state === "selected" && !this.organizedPlan ? 1.18 : 1;
       mesh.scaling.x = selectedScale;
       mesh.scaling.z = selectedScale;
@@ -956,7 +999,10 @@ export class CityRenderer {
     const dt = this.lastRenderedAt ? Math.min(0.1,(now-this.lastRenderedAt)/1000) : 0;
     this.lighting(dt);
     this.fleet.tick(dt,this.reducedMotion);
+    this.crowd.rain=this.weather==="rain" || this.weather==="storm";
     this.crowd.signalClock=this.fleet.clock;
+    this.crowd.traffic=this.fleet.moving;
+    this.crowd.player=this.driving?this.car:null;
     this.animateChanges(dt);
     if(!this.reducedMotion)this.crew.forEach((a,i)=>a.animate(this.fleet.clock*4+i));
     if(this.flight){
@@ -1025,7 +1071,9 @@ export class CityRenderer {
           const pad=r.width/2-0.96;
           return next.x>=r.start.x-pad && next.x<=r.end.x+pad && next.z>=r.start.z-pad && next.z<=r.end.z+pad;
         });
-        if(valid)m.position.copyFrom(next);else this.speed=0;
+        const blocked=this.crowd.crossingNear(next) || this.fleet.moving.some(t=>t.kind!=="plane" && Vector3.DistanceSquared(t.mesh.position,next)<(t.kind==="truck"||t.kind==="bus"?25:14) && Vector3.DistanceSquared(t.mesh.position,m.position)>Vector3.DistanceSquared(t.mesh.position,next));
+        if(valid && !blocked){m.position.copyFrom(next);this.spin+=dt*this.speed/0.34}else this.speed=0;
+        this.fleet.motors.update(m,"car",this.spin,blocked || forward<0,right*0.32);
         this.camera.position.copyFrom(m.position.subtract(dir.scale(8)));this.camera.position.y=4;
         this.camera.setTarget(m.position.add(dir.scale(5)));
       }else{
@@ -1043,6 +1091,7 @@ export class CityRenderer {
       this.glow.intensity = this.glowBaseIntensity + Math.sin(this.pulse * 1.8) * 0.06;
     }
     this.organizedEnvironment?.update(this.camera.position);
+    if(!this.reducedMotion)this.organizedEnvironment?.animateWater(this.fleet.clock);
     this.scene.render();
     if(now-this.lastLabelTime>80){
       const wet=this.weather==="rain" || this.weather==="storm";

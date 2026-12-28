@@ -140,6 +140,11 @@ pub fn sample_activity(apps: &[AppRecord], watch: bool) -> ActivityResult {
     static SYSTEM: std::sync::LazyLock<std::sync::Mutex<System>> =
         std::sync::LazyLock::new(|| std::sync::Mutex::new(System::new()));
     let mut system = SYSTEM.lock().unwrap_or_else(|e| e.into_inner());
+    // sysinfo needs a baseline interval before the first Windows CPU delta.
+    if system.cpus().is_empty() {
+        system.refresh_cpu_usage();
+        std::thread::sleep(sysinfo::MINIMUM_CPU_UPDATE_INTERVAL);
+    }
     system.refresh_cpu_usage();
     system.refresh_memory();
     let cores = std::thread::available_parallelism().map_or(1, |n| n.get()) as f32;

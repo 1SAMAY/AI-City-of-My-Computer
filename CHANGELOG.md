@@ -2,6 +2,14 @@
 
 All notable project changes are recorded here.
 
+## [0.4.0] — Living City preview
+
+- Added CPU and RAM maps, top app rankings, trend charts and bounded local session replay.
+- Added one-shot Windows voice commands and expanded the offline typed assistant.
+- Added rolling wheel details, braking lights, acceleration, intersection reservations and checks for pedestrians when driving.
+- Added park visits, benches, layered trees, fountains, flowers, umbrellas, bags and smoother pedestrian turns.
+- Limited backdrop rendering to 30 FPS and primed the first CPU reading.
+
 ## [0.3.2] — Living City preview
 
 - Refined faces, hairstyles, hands, clothing, footwear and joint movement.

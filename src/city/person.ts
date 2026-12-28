@@ -6,7 +6,7 @@ import { Geometry } from "./architecture";
 
 // Continuous rings share normals around the contour. Dimensions are radii in metres.
 type Ring=[y:number,rx:number,rz:number,z?:number,x?:number];
-export function figure(scene:Scene,material:StandardMaterial,key:string,seed:number,role="",near=true){
+export function figure(scene:Scene,material:StandardMaterial,key:string,seed:number,role="",near=true,rain=false){
   const g=new Geometry(),color=Color3.FromHexString;
   const skin=color(["#ffbf93","#d98c61","#985336","#f3a880","#82452f","#b86a43"][seed%6]);
   const hair=color(["#271926","#4b2a24","#a55432","#e4b969","#1a2030","#674442"][(seed>>>4)%6]);
@@ -69,6 +69,30 @@ export function figure(scene:Scene,material:StandardMaterial,key:string,seed:num
     g.prism(0,0.921,0.318,0.46,0.34,0.35,color("#c58240"));
     g.prism(0,0.92,0.319,0.065,0.344,0.353,color("#e9b365"));
     g.prism(0.121,1.08,0.497,0.112,0.08,0.004,white);
+  }
+  const umbrella=rain && !courier;
+  if(umbrella){
+    shape(ink,[[0.91,0.012,0.012,0.32,0.24],[2.32,0.012,0.012,0.32,0.24]],8);
+    for(let j=0;j<12;j++){
+      const a=j*Math.PI/6;
+      const start=g.positions.length/3;
+      for(let k=0;k<=4;k++){
+        const phi=a+k*Math.PI/24;
+        for(const [radius,y] of [[0.001,2.28],[0.35,2.20],[0.61,2.02+0.03*Math.sin(k*Math.PI/4)]]){
+          const shade=j%2?trim:coat;
+          g.positions.push(0.24+radius*Math.sin(phi),y,0.32+radius*Math.cos(phi));
+          g.colors.push(shade.r,shade.g,shade.b,1);g.uv.push(0,0);
+        }
+        if(k)for(let h=0;h<2;h++){
+          const i=start+3*k+h;
+          g.indices.push(i-3,i,i+1,i-3,i+1,i-2);
+        }
+      }
+    }
+  }else if(!courier && (seed%3===0 || role==="Programmer")){
+    shape(jeans,[[0.918,0.122,0.045,-0.15],[0.95,0.168,0.091,-0.164],[1.21,0.158,0.09,-0.16],[1.29,0.098,0.053,-0.15]]);
+    shape(trim,[[1.024,0.167,0.094,-0.165],[1.043,0.167,0.094,-0.165]]);
+    for(const d of [-1,1])shape(jeans,[[1.01,0.023,0.012,0.07,d*0.142],[1.19,0.024,0.014,0.12,d*0.133],[1.31,0.023,0.015,0.081,d*0.126],[1.347,0.023,0.033,0,d*0.126],[1.32,0.018,0.03,-0.097,d*0.126]]);
   }
   // Rounded cheeks, tapered jaw, ears and layered eyes.
   const head=g.positions.length;
@@ -235,8 +259,9 @@ export function figure(scene:Scene,material:StandardMaterial,key:string,seed:num
       const swing=p.side*Math.sin(phase);
       const bend=Math.max(0,p.side*Math.cos(phase));
       const hip=p.arm?1.263:0.85,knee=p.arm?1.025:0.436;
-      const top=p.arm?(courier?-0.21:sit?-0.63:swing*0.32):sit?-1.57:-swing*0.45-bend*0.19;
-      const bottom=p.arm?(courier?-1.68:top-0.29):sit?0:top+bend*(courier?1.18:0.79);
+      const holding=umbrella && p.arm && p.side===1;
+      const top=holding?-0.13:p.arm?(courier?-0.21:sit?-0.63:swing*0.32):sit?-1.57:-swing*0.45-bend*0.19;
+      const bottom=holding?-1.88:p.arm?(courier?-1.68:top-0.29):sit?0:top+bend*(courier?1.18:0.79);
       const cy=hip+(knee-hip)*Math.cos(top),cz=(knee-hip)*Math.sin(top);
       for(const j of [0,1,2]){
         const start=j===0?p.start:j===1?p.lower:p.foot;
@@ -267,7 +292,14 @@ export function figure(scene:Scene,material:StandardMaterial,key:string,seed:num
     }
     // Reset from the bind pose each frame to avoid accumulating gait offsets.
     for(let i=1;i<parts[0].start;i+=3)if(i<eyeStart || i>=eyeEnd)pose[i]=g.positions[i];
-    if(!sit)for(let i=1;i<pose.length;i+=3)pose[i]-=bottomY;
+    if(!sit){
+      const sway=0.026*Math.sin(phase),breath=0.005*Math.sin(time*2.6+seed%29);
+      for(let i=0;i<pose.length;i+=3){
+        const weight=Math.min(1,Math.max(0,(g.positions[i+1]-0.42)/0.85));
+        pose[i]=i>=head && i<headEnd?pose[i]+sway:g.positions[i]+sway*weight;
+        pose[i+1]+=breath*weight-bottomY;
+      }
+    }else for(let i=0;i<pose.length;i+=3)if(i<head || i>=headEnd)pose[i]=g.positions[i];
     mesh.updateVerticesData(VertexBuffer.PositionKind,pose,false,false);
     mesh.updateVerticesData(VertexBuffer.NormalKind,rotated,false,false);
   }};

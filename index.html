@@ -15,7 +15,7 @@
       <header class="topbar">
         <div class="brand" aria-label="AI City of My Computer">
           <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
-          <span><strong>AI CITY</strong><small>LIVING CITY / 0.3.2</small></span>
+          <span><strong>AI CITY</strong><small>LIVING CITY / 0.4.0</small></span>
         </div>
         <div class="system-strip" aria-label="Live city status">
           <span><b id="app-count">0</b> BUILDINGS</span>
@@ -136,6 +136,19 @@
         <canvas id="city-canvas" tabindex="0" aria-label="Interactive 3D city of installed applications" aria-describedby="navigation-hint"></canvas>
         <div id="building-labels" aria-hidden="true"></div>
         <div class="viewport-frame" aria-hidden="true"></div>
+        <div id="lens">
+          <button data-lens="city" aria-pressed="true">City</button>
+          <button data-lens="cpu" aria-pressed="false">CPU <b id="total-cpu">—</b></button>
+          <button data-lens="ram" aria-pressed="false">RAM <b id="total-ram">—</b></button>
+          <button id="history-toggle" aria-expanded="false">History</button>
+        </div>
+        <div id="scale-key" hidden><i></i><span id="scale-text"></span></div>
+        <section id="timeline" hidden>
+          <div><strong id="cursor">Live</strong><span id="span40"></span><button id="clear40">Clear</button></div>
+          <canvas id="trace" width="850" height="64" aria-label="Processor and memory history"></canvas>
+          <input type="range" id="seek" min="0" value="0" max="0" aria-label="Choose an activity sample">
+          <div><button id="play40">Play</button><button id="live40">Go live</button><small>CPU · RAM / 1 sample per second</small></div>
+        </section>
         <div class="district-key" aria-label="District color key">
           <span class="cyan">Development</span>
           <span class="magenta">Gaming</span>
@@ -151,11 +164,11 @@
         <canvas id="rain" hidden></canvas>
         <button id="tools">City tools ＋</button>
         <section id="studio" hidden>
-          <div class="modes"><button id="drive">Drive</button><button id="drone">Drone</button><button id="systems">Hardware</button><button id="gps">GPS</button><button id="photo">Photo</button><button id="wall">Live backdrop</button></div>
+          <div class="modes"><button id="drive">Drive</button><button id="drone">Drone</button><button id="systems">Hardware</button><button id="garden">Park</button><button id="gps">GPS</button><button id="photo">Photo</button><button id="wall">Live backdrop</button></div>
           <small>Esc to exit · Drive with WASD · Drone with WASD + E/Q</small>
           <p id="vitals">Reading hardware…</p>
           <label>LOCAL ASSISTANT · OFFLINE RULES<input id="ask" placeholder="Take me to Chrome" maxlength="120"></label>
-          <div class="modes"><button id="cpuQ">CPU</button><button id="ramQ">RAM</button><button id="bgQ">Background</button><button id="todayQ">Today</button></div>
+          <button id="speak40" title="Use your microphone once with Windows speech recognition">Voice command</button><small id="voice-note"> Try “show memory” or “CPU map”</small><div class="modes"><button id="cpuQ">CPU</button><button id="ramQ">RAM</button><button id="bgQ">Background</button><button id="todayQ">Today</button></div>
           <div id="reply" aria-live="polite">Ask about load, processes or changes, or type a question and press Enter.</div>
         </section>
         <canvas id="map30" width="360" height="166" title="Click to fly · Select a building for directions" hidden></canvas>
@@ -175,11 +188,11 @@
       <aside id="details-panel" class="details-panel empty" aria-label="Selected application details">
         <button id="close-details" class="icon-button" type="button" aria-label="Close application details">×</button>
         <div id="details-empty" class="details-empty">
-          <p class="eyebrow">LIVE ROUTES</p>
+          <p id="route-title" class="eyebrow">LIVE ROUTES</p>
           <h2>City traffic</h2>
           <div class="metrics"><span>Network in<b id="net-in">—</b></span><span>Process I/O<b id="io-total">—</b></span></div>
           <p id="route-note">Select a trip to follow it.</p>
-          <button id="watch-switch">Enable Downloads + Chrome</button>
+          <div id="leaders"></div><button id="watch-switch">Enable Downloads + Chrome</button>
           <section id="download-feed" hidden aria-label="Chrome downloads"></section>
           <div id="trips"></div>
         </div>
@@ -195,7 +208,7 @@
           <p class="eyebrow">BUILDING INSPECTOR</p>
           <span id="detail-state" class="state-chip">STANDBY</span>
           <h2 id="detail-name"></h2>
-          <p id="detail-category" class="detail-category"></p>
+          <canvas id="app-trace" width="300" height="94" aria-label="Application CPU and memory trends"></canvas><p id="detail-category" class="detail-category"></p>
           <dl>
             <div><dt>Publisher</dt><dd id="detail-publisher"></dd></div>
             <div><dt>Version</dt><dd id="detail-version"></dd></div>
@@ -227,7 +240,7 @@
         <li>Processes without reliable identity evidence always remain Unknown.</li>
       </ul>
       <p>No cloud AI, login, telemetry, analytics, or remote database is used.</p>
-      <p><strong>Version 0.3.2</strong> · Living City · Published by Samay · unsigned build</p>
+      <p><strong>Version 0.4.0</strong> · Living City · Published by Samay · unsigned build</p>
       <button id="finish-onboarding" class="primary-action" type="button">ENTER MY CITY</button>
     </dialog>
   </body>

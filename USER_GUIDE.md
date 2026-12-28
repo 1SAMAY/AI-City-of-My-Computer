@@ -1,4 +1,27 @@
-# Living City v0.3.2 user guide
+# Living City v0.4.0 user guide
+
+## CPU, RAM and history
+
+The CPU and RAM buttons show whole-system percentages. Click either to color buildings by the use attributed to each installed app. The right panel ranks up to three matched apps. Unmatched processes still count toward the system total. Idle buildings are dark. Active colors move from blue through green, gold and orange to red. The four CPU thresholds are 0.5%, 2%, 5% and 15%. The RAM thresholds are 64, 256, 512 and 1024 MiB. Choose **City** to restore district colors.
+
+Every building inspector has a chart of its last 60 available samples. Teal shows CPU and amber shows memory. Each series uses its own peak as its maximum. The History panel instead charts both system measurements on a shared percentage scale.
+
+Press **History** and wait for two samples. Drag the slider to inspect an earlier sample or press **Play** to advance one stored sample per second. An amber Replay label identifies the selected time. **Go live** or closing History returns to the latest readings. Windows sampling continues in the background. The replay uses the current layout and simulates traffic from recorded activity. Exact character positions, vehicle routes, earlier app installations and weather are not recorded.
+
+History is session-only. It includes local process names, IDs, resource readings and activity volumes. It omits Chrome history rows and file names. The latest 120 samples are retained at full frequency when space allows. Older data is thinned to roughly one sample per minute. A 24-hour age limit and a 120,000-row budget limit memory use. **Clear** erases the session history and monitoring resumes. This does not delete records from Chrome.
+
+## Voice and typed commands
+
+Select **City tools → Voice command** for one short listening session. The app uses a Windows list grammar, requires microphone access and compatible English speech support, and saves no audio. Type the same phrases and press Enter if speech is unavailable.
+
+| Purpose | Phrases |
+| --- | --- |
+| Resources | show cpu, show memory, show background processes, show report |
+| Navigation | take me to chrome, show biggest app, most active app, show hardware, start tour, go home |
+| Views | cpu map, memory map, normal map |
+| Changes | what changed today |
+
+The **Park** shortcut visits a nearby landscaped plot if one exists. Flower beds, fountain spray and umbrellas use distance and quality limits. Live backdrop caps rendering at 30 FPS.
 
 ## Find a building or a person
 

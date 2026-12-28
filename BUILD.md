@@ -17,7 +17,6 @@ git clone https://github.com/1SAMAY/AI-City-of-My-Computer.git
 cd AI-City-of-My-Computer
 npm.cmd ci
 npm.cmd run check
-node scripts/test-traffic.cjs
 ```
 
 `npm.cmd run check` runs the production TypeScript/Vite build, 13 frontend executable check groups, Rust unit tests, and Clippy with warnings denied. The current-Windows live inventory test is intentionally excluded from the default suite because it reads host state.
@@ -28,7 +27,7 @@ Run that smoke explicitly when appropriate:
 cargo test --manifest-path src-tauri/Cargo.toml live_inventory_smoke -- --ignored --nocapture
 ```
 
-The separate traffic suite checks routes, character animation, selection, spacing and cleanup with the Babylon.js NullEngine.
+The included traffic suite checks session history, heatmap thresholds, routes, character animation, selection, spacing and cleanup with the Babylon.js NullEngine.
 
 ## Optimized executable and installer
 
@@ -40,7 +39,7 @@ npm.cmd run tauri -- build
 Outputs:
 
 - `src-tauri\target\release\ai-city.exe`
-- `src-tauri\target\release\bundle\nsis\AI City of My Computer_0.3.2_x64-setup.exe`
+- `src-tauri\target\release\bundle\nsis\AI City of My Computer_0.4.0_x64-setup.exe`
 
 The installer is unsigned unless Samay supplies a valid code-signing certificate.
 
@@ -55,7 +54,7 @@ src-tauri\target\release\ai-city.exe
 
 Do not claim this identifier as a clean-machine test. It is only for protecting `%APPDATA%\com.samay.aicity` during development.
 
-## Assemble v0.3.2
+## Assemble v0.4.0
 
 Commit the exact source first because the source archive is generated from `HEAD`, then run:
 
@@ -63,11 +62,11 @@ Commit the exact source first because the source archive is generated from `HEAD
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Build-Release.ps1
 ```
 
-Outputs are isolated from v0.1.1 under `releases\v0.3.2`:
+Outputs are isolated from v0.1.1 under `releases\v0.4.0`:
 
-- `AI-City-of-My-Computer-Setup-v0.3.2.exe`
-- `AI-City-of-My-Computer-Portable-v0.3.2.zip`
-- `AI-City-of-My-Computer-Source-v0.3.2.zip`
+- `AI-City-of-My-Computer-Setup-v0.4.0.exe`
+- `AI-City-of-My-Computer-Portable-v0.4.0.zip`
+- `AI-City-of-My-Computer-Source-v0.4.0.zip`
 - `SHA256SUMS.txt`
 
 The script does not overwrite the existing root v0.1.1 files or their checksum file.
@@ -94,5 +93,5 @@ For a current-machine stability observation:
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Test-Soak.ps1 `
   -Executable .\src-tauri\target\release\ai-city.exe `
   -Minutes 30 `
-  -OutputPath .\reports\v0.3.2-soak-result.json
+  -OutputPath .\reports\v0.4.0-soak-result.json
 ```

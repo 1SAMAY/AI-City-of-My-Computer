@@ -1,3 +1,11 @@
+# Living City v0.4.0 preview
+
+Select **CPU** or **RAM** to see the new resource maps. Select **History** to replay sampled activity from this session. **City tools** includes a Park shortcut and a single-command microphone control. See the [user guide](USER_GUIDE.md) for all voice phrases and history limits.
+
+The city reconstructs activity from samples. Traffic, crossings and collisions are visual approximations. The people and vehicles use procedural 3D models. Windows speech recognition depends on installed language support and microphone access. The installer and portable build are unsigned and require WebView2. Back up the saved city before upgrading.
+
+---
+
 # Living City v0.3.2 preview
 
 This Windows preview improves pedestrian faces, clothing and joint movement. Select **Processes** and choose a running process to inspect the new model. The animation resets from its original pose each frame to prevent body drift.

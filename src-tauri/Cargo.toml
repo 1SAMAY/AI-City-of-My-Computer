@@ -1,6 +1,6 @@
 [package]
 name = "ai-city"
-version = "0.3.2"
+version = "0.4.0"
 description = "Offline cyberpunk visualization of installed Windows applications"
 authors = ["Samay"]
 edition = "2024"
@@ -20,5 +20,6 @@ rusqlite = { version = "0.40.1", features = ["bundled"] }
 
 [target.'cfg(windows)'.dependencies]
 sysinfo = "0.39.6"
-windows = { version = "0.62.2", features = ["ApplicationModel", "ApplicationModel_Core", "Foundation_Collections", "Management_Deployment", "Storage", "Storage_Search"] }
+windows-collections = "0.3.2"
+windows = { version = "0.62.2", features = ["Media_SpeechRecognition", "ApplicationModel", "ApplicationModel_Core", "Foundation_Collections", "Management_Deployment", "Storage", "Storage_Search"] }
 winreg = "0.56.0"

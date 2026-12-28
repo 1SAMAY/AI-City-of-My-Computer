@@ -1,6 +1,8 @@
 const { buildSync } = require("esbuild");
 const source = `
 import {solarLight} from "./src/city/sun";
+import { Timeline, intensity } from "./src/timeline";
+import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import assert from "node:assert/strict";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
@@ -17,6 +19,22 @@ assert.equal(solarLight(new Date("2026-03-20T12:00:00Z"),[0,180]),0);
 assert.equal(vehicle(1048575),"bike");
 assert.equal(vehicle(1048576),"car");
 assert.equal(vehicle(67108864),"truck");
+const timeline=new Timeline();
+for(let i=0;i<2000;i++){
+ const raw={sampledAt:3*i,updates:[{id:"a",active:true,cpu:i%25},{id:"b",active:false}],processes:[],traffic:{io:0,received:0,files:[i],chrome:[{bytes:20}]}};
+ timeline.add(raw);
+ raw.traffic.files.splice(0);
+}
+assert.ok(timeline.length>120 && timeline.length<225);
+assert.equal(timeline.latest.traffic.files[0],1999);
+assert.equal(timeline.latest.traffic.chrome,undefined);
+assert.equal(timeline.latest.updates.length,1);
+assert.equal(intensity("cpu",timeline.latest.updates[0]),5);
+assert.equal(intensity("ram",{active:true,memory:1024*1048576}),5);
+assert.equal(intensity("cpu",{active:false,cpu:99}),0);
+assert.ok(timeline.all().every((s,i)=>s===timeline.at(i)));
+timeline.clear();assert.equal(timeline.length,0);
+console.log("History compaction, heatmap thresholds, privacy and clear passed");
 const engine = new NullEngine();
 const scene = new Scene(engine);
 function checkHit(mesh) {
@@ -133,6 +151,17 @@ assert.deepEqual(positions(),frozen);
 crowd.sync([]);
 assert.ok(positions().every(p=>!p));
 console.log("Building geometry, pedestrian spacing, selection and cleanup passed");
+const view=new FreeCamera("vehicle test",Vector3.Zero(),scene);
+scene.activeCamera=view;
+fleet.dispatch(sample,updates,3,null);
+for(const t of fleet.moving){
+  view.position.copyFrom(t.mesh.position);
+  fleet.motors.update(t.mesh,t.kind,2,true,0.25);
+  const child=t.mesh.getChildMeshes().find(m=>m.name==="wheel spokes and lamps");
+  assert.ok(child && child.getVerticesData("position").every(Number.isFinite));
+}
+fleet.clear();
+assert.ok(scene.meshes.filter(m=>m.name==="wheel spokes and lamps").every(m=>!m.isEnabled()));
 engine.dispose();
 console.log("Vehicle sizes, movement, reduced motion and pool limits passed");
 `;

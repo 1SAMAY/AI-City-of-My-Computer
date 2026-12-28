@@ -350,6 +350,28 @@ export class OrganizedEnvironment {
   private readonly plotAccessMesh?: Mesh;
   private quality: QualityName = "balanced";
   private parks: Mesh[] = [];
+  private gardens:Vector3[]=[];
+  private fountains:Vector3[]=[];
+  private nextSpray=0;
+  private closePonds:Vector3[]=[];
+  private droplets?:Mesh;
+  private bloom:Mesh[]=[];
+  animateWater(clock:number){
+    if(!this.droplets || !this.closePonds.length || this.quality==="eco" || clock<this.nextSpray)return;
+    this.nextSpray=clock+0.055;
+    const jets:InstanceTransform[]=[];
+    for(const p of this.closePonds)for(let i=0;i<8;i++){
+      const a=i*Math.PI/4;
+      for(let j=0;j<6;j++){
+        const t=(j/6+clock*0.85+i/8)%1;
+        jets.push({position:new Vector3(p.x+Math.sin(a)*1.8*t,0.43+5*t*(1-t),p.z+Math.cos(a)*1.8*t),scale:new Vector3(0.073,0.12,0.073)});
+      }
+    }
+    setInstances(this.droplets,jets);
+  }
+  nearestGarden(eye:Vector3){
+    return [...(this.fountains.length?this.fountains:this.gardens)].sort((a,b)=>Vector3.DistanceSquared(eye,a)-Vector3.DistanceSquared(eye,b))[0];
+  }
   private lastLightCell = "";
 
   constructor(private readonly scene: Scene, private plan: OrganizedCityPlan) {
@@ -415,6 +437,13 @@ export class OrganizedEnvironment {
     }
     this.createDistrictSigns();
     this.plantParks(plan);
+    this.droplets=instanceBox(scene,"fountain mist",[],material(scene,"spray","#9af2ff","#4da3cd"));
+    for(const shade of ["#fe6d85","#ffbf47","#b69aff","#57a65e"]){
+      const m=MeshBuilder.CreateIcoSphere("border garden",{radius:1,subdivisions:1},scene);
+      m.isPickable=false;m.material=material(scene,"flowers",shade,"#230e12");m.setEnabled(false);
+      this.bloom.push(m);
+    }
+    this.meshes.push(this.droplets,...this.bloom);
   }
 
   setQuality(quality: QualityName, cameraPosition: Vector3): void {
@@ -445,6 +474,20 @@ export class OrganizedEnvironment {
     const cell = `${Math.round(cameraPosition.x / 15)},${Math.round(cameraPosition.z / 15)},${this.quality}`;
     if (cell === this.lastLightCell) return;
     this.lastLightCell = cell;
+    const max=this.quality==="eco"?0:75;
+    this.closePonds=this.fountains.filter(p=>Vector3.DistanceSquared(p,cameraPosition)<max*max);
+    if(this.droplets && !this.closePonds.length)this.droplets.setEnabled(false);
+    const beds:InstanceTransform[][]=[[],[],[],[]];
+    for(const point of this.gardens){
+      if(Vector3.DistanceSquared(point,cameraPosition)>=max*max)continue;
+      for(let j=0;j<32;j++){
+        const x=point.x+(j%16)*0.46;
+        const z=point.z+Math.floor(j/16)*0.54+Math.sin(j*7)*0.11;
+        beds[3].push({position:new Vector3(x,0.31,z),scale:new Vector3(0.32,0.23,0.32)});
+        beds[j%3].push({position:new Vector3(x,0.51+Math.cos(j)*0.06,z),scale:new Vector3(0.16,0.11,0.16)});
+      }
+    }
+    this.bloom.forEach((m,i)=>setInstances(m,beds[i]));
     const nearby = this.lightVisuals
       .map((visual) => ({
         visual,
@@ -478,7 +521,9 @@ export class OrganizedEnvironment {
   private plantParks(plan: OrganizedCityPlan): void {
     if (plan.layoutEngineVersion !== "separated-square-plots-v1") return;
     const lawns: InstanceTransform[] = [], trunks: InstanceTransform[] = [];
+    this.gardens=[];this.fountains=[];
     const crowns: InstanceTransform[] = [], benches: InstanceTransform[] = [];
+    const highlights:InstanceTransform[]=[], shade:InstanceTransform[]=[], iron:InstanceTransform[]=[];
     const paths:InstanceTransform[]=[], pools:InstanceTransform[]=[], shrubs:InstanceTransform[]=[];
     const blocks=new Map(plan.blocks.map(b=>[b.blockId,b]));
     const box=(x:number,y:number,z:number,w:number,h:number,d:number)=>({
@@ -511,37 +556,55 @@ export class OrganizedEnvironment {
         if(i%3!==0){
           const width=i%3===1?7:10;
           paths.push(box(x+7,0.19,z+6*flip,width,0.15,6));
+          this.fountains.push(new Vector3(x+7,0.3,z+6*flip));
           pools.push(box(x+7,0.28,z+6*flip,width-0.7,0.08,5.3));
         }
         for(let k=0;k<5;k++){
           const tx=x+3.5+(k%3)*3.9;
           const tz=z-flip*(4+Math.floor(k/3)*4);
           trunks.push(box(tx,1.6,tz,0.36,3,0.36));
-          crowns.push(box(tx,3.45,tz,1.85,1.8+k%3,1.85));
+          const size=1.6+(i+k)%3*0.29;
+          crowns.push(box(tx,3.34,tz,size,1.55+k%3*0.68,size));
+          highlights.push(box(tx+0.61,3.82+k%3*0.71,tz-0.49,1.44,1.27,1.32),
+            box(tx-0.98,3.02,tz+0.51,1.35,1.21,1.42));
+          shade.push(box(tx+0.42,0.147,tz+0.43,size*1.2,0.012,size));
         }
+        this.gardens.push(new Vector3(x-10,0,z-d+3.65));
         for(const dx of [-9,-6,-3]) shrubs.push(box(x+dx,0.58,z-d+2,2.6,1,1.6));
         for(const dz of [-4,4]) {
-          benches.push(box(x-4,0.65,z+dz,3,0.2,0.85),box(x-4,1.04,z+dz+Math.sign(dz)*0.44,3,0.76,0.14));
-          for(const dx of [-1,1]) benches.push(box(x-4+dx,0.37,z+dz,0.18,0.55,0.66));
+          for(const offset of [-0.31,0,0.31])benches.push(box(x-4,0.68,z+dz+offset,3.12,0.08,0.26));
+          const rear=z+dz+Math.sign(dz)*0.44;
+          for(const y of [0.91,1.12,1.33])benches.push(box(x-4,y,rear,3.12,0.17,0.092));
+          for(const dx of [-1.29,1.29]){
+            const sx=x-4+dx;
+            iron.push(box(sx,0.69,rear,0.092,1.27,0.091),box(sx,0.52,z+dz-0.38*Math.sign(dz),0.088,0.86,0.088),
+              box(sx,0.94,z+dz,0.084,0.068,0.91),box(sx,0.605,z+dz,0.12,0.08,0.96));
+          }
         }
       }
     }
     if (!this.parks.length) {
-      const canopy = MeshBuilder.CreateIcoSphere("tree canopies",{radius:1,subdivisions:2,flat:true},this.scene);
+      const canopy = MeshBuilder.CreateIcoSphere("tree canopies",{radius:1,subdivisions:2,flat:false},this.scene);
       canopy.isPickable = false;
       canopy.material = material(this.scene,"leaves","#367749","#0b2717");
+      const leaves=MeshBuilder.CreateIcoSphere("sunlit leaves",{radius:1,subdivisions:2},this.scene);
+      leaves.material=material(this.scene,"spring foliage","#497a39","#061603");leaves.isPickable=false;
+      const shadows=MeshBuilder.CreateCylinder("tree shade",{diameter:2,height:1,tessellation:12},this.scene);
+      shadows.material=material(this.scene,"canopy shade","#143729");shadows.isPickable=false;
+      const hedges=MeshBuilder.CreateIcoSphere("hedges",{radius:0.62,subdivisions:2,flat:false},this.scene);
+      hedges.material=material(this.scene,"boxwood","#386633","#071608");hedges.isPickable=false;
       this.parks = [
-        instanceBox(this.scene,"grass",lawns,material(this.scene,"lawn","#254d36","#071c14")),
+        instanceBox(this.scene,"grass",lawns,material(this.scene,"lawn","#25472d","#031207")),
         instanceBox(this.scene,"trunks",trunks,material(this.scene,"bark","#724832")),
         canopy,
-        instanceBox(this.scene,"seats",benches,material(this.scene,"wood","#da964e","#432010")),
-        instanceBox(this.scene,"paths",paths,material(this.scene,"gravel","#bea984","#281e16")),
-        instanceBox(this.scene,"ponds",pools,material(this.scene,"water","#167897","#075278","#8fffff")),
-        instanceBox(this.scene,"hedges",shrubs,material(this.scene,"boxwood","#467539","#0b2213")),
+        instanceBox(this.scene,"seats",benches,material(this.scene,"wood","#a66739","#190a05")),
+        instanceBox(this.scene,"paths",paths,material(this.scene,"gravel","#857662","#100e09")),
+        instanceBox(this.scene,"ponds",pools,material(this.scene,"water","#0b5669","#033146","#54aeb8")),
+        hedges,leaves,shadows,instanceBox(this.scene,"bench frames",iron,material(this.scene,"frame","#223547")),
       ];
       this.meshes.push(...this.parks);
     }
-    [lawns,trunks,crowns,benches,paths,pools,shrubs].forEach((items,i)=>setInstances(this.parks[i],items));
+    [lawns,trunks,crowns,benches,paths,pools,shrubs,highlights,shade,iron].forEach((items,i)=>setInstances(this.parks[i],items));
   }
 
   private createDistrictSigns(): void {

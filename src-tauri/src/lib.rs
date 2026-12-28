@@ -1,3 +1,4 @@
+mod voice;
 mod chrome_downloads;
 mod exports;
 mod hardware;
@@ -145,6 +146,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            voice::listen_once,
             open_application,
             probe_hardware,
             refresh_inventory,

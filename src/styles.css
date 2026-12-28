@@ -972,3 +972,31 @@ button.process-row small:nth-child(2){color:#9fb4c9}
 body.photo .viewport{position:fixed;inset:0;width:100vw;height:100vh;z-index:999;background:#030711}
 body.photo .viewport>:not(#city-canvas):not(#rain){display:none!important}
 #details-content button{width:100%;margin-top:7px}
+
+#lens,#timeline,#scale-key{position:absolute;z-index:4;background:linear-gradient(130deg,#091b2ef7,#081124f5);border:1px solid #34516c;border-radius:12px;color:#a7bdd4;box-shadow:0 8px 24px #0003;font:12px "Segoe UI"}
+#lens{left:12px;top:12px;display:flex;gap:3px;padding:4px}
+#lens button,#timeline button,#speak40,#leaders button{background:#152d42;color:#d8ebff;font:600 12px "Segoe UI";border:none;cursor:pointer;padding:7px 10px;border-radius:8px}
+#lens button b{color:#5be8d2;margin-left:3px}
+#lens button[aria-pressed=true],#timeline button:hover,#lens button:hover,#speak40:hover,#leaders button:hover{background:#82eedd;color:#052430}
+#lens button[aria-pressed=true] b,#lens button:hover b,#leaders button:hover b{color:inherit}
+#scale-key{top:60px;left:12px;padding:7px 12px}
+#scale-key i{display:inline-block;width:80px;height:8px;margin-right:9px;border-radius:8px;background:linear-gradient(90deg,#32c7ff,#19ebbe,#f2d669,#ff8049,#fb325d)}
+#timeline{bottom:96px;left:4%;width:92%;padding:10px 14px;z-index:5}
+#timeline div{display:flex;align-items:center;gap:8px}
+#timeline div>:last-child{margin-left:auto}
+#cursor{color:#6df1d6}
+#trace,#seek,#app-trace{display:block;width:100%}
+#trace{height:44px}#seek{margin:2px 0 8px;accent-color:#67e4d2;cursor:ew-resize}
+#app-trace{margin-top:9px;border-radius:7px;background:#061220}
+body.rewind #cursor,body.rewind #render-state,body.rewind #route-title{color:#ffbd67}
+body.rewind #timeline{border-color:#ffb862}
+body.rewind #download-feed,body.rewind #flight-notice,body.rewind #watch-switch,body.rewind #open-app{display:none!important}
+#leaders button{width:100%;display:flex;justify-content:space-between;gap:8px;margin:3px 0;text-align:left}
+#leaders button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#leaders b{color:#ffc77c;white-space:nowrap}
+#leaders{margin-bottom:8px}
+#leaders:empty{display:none}
+#speak40{margin-top:8px}
+.viewport .district-key{top:65px;left:18px}
+.viewport .notice{top:94px}
+@media(max-width:1150px){#lens button{padding:7px 5px;font-size:11px}#tools{padding:9px 6px}}

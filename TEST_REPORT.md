@@ -1,3 +1,19 @@
+# Living City v0.4.0 local preview checks
+
+| Check | Result |
+| --- | --- |
+| TypeScript and production frontend build | Passed |
+| Frontend checks | 13 groups passed |
+| Rust tests including live inventory | 20 passed |
+| Clippy with warnings denied | Passed |
+| Babylon.js NullEngine | Passed animation repeatability, selection, pedestrian spacing, traffic and wheel checks |
+| History | Passed compaction, privacy filtering, thresholds and clearing |
+| Windows desktop development preview | Checked both heatmaps, ranking selection, replay, return to live, park view and app charts |
+
+Voice input was not tested with a microphone. Long-duration FPS, a clean Windows installation and complete collision avoidance remain unverified. See [Build and test](BUILD.md) for the commands.
+
+---
+
 # Living City v0.3.2 preview checks
 
 Local Windows development checks for this source update

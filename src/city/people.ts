@@ -1,3 +1,4 @@
+import type {Trip} from "./traffic";
 import { figure } from "./person";
 export { figure };
 import { Color3 } from "@babylonjs/core/Maths/math.color";
@@ -15,9 +16,9 @@ export interface RunningProcess {
 export const identity=(p:RunningProcess)=>p.pid+":"+p.started;
 interface Lane { x:number; z:number; axis:"x"|"z"; length:number; app?:string }
 interface Walker {
-  near?:boolean; role?:string; crossing?:number; lane:Lane; seed:number; offset:number; direction:number; figure?:Figure;
+  wet?:boolean;progress?:number;cycle?:number;wait?:boolean;yaw?:number;near?:boolean; role?:string; crossing?:number; lane:Lane; seed:number; offset:number; direction:number; figure?:Figure;
 }
-interface Figure {mesh:Mesh; animate:(phase:number,sit?:boolean,time?:number)=>void}
+interface Figure {shadow?:Mesh;seat?:Mesh;mesh:Mesh; animate:(phase:number,sit?:boolean,time?:number)=>void}
 
 // Reserve a separate strip for each pedestrian, clear of driveways, corners and lamp posts.
 export function sidewalks(plan:OrganizedCityPlan, count:number):Lane[] {
@@ -183,7 +184,18 @@ export class Crowd {
     this.plan=plan;
     this.lanes=sidewalks(plan,0);
   }
+  rain=false;
   signalClock=0;
+  traffic:Trip[]=[];
+  player:Mesh|null=null;
+  crossingNear(next:Vector3){
+    for(const [key,w] of this.walkers){
+      if(w.crossing===undefined)continue;
+      const p=this.location(key)!;
+      if((p.x-next.x)**2+(p.z-next.z)**2<7)return true;
+    }
+    return false;
+  }
   sync(rows:RunningProcess[]) {
     if(!this.plan) return;
     if(this.lanes.length<rows.length){
@@ -220,8 +232,8 @@ export class Crowd {
     if(!w) return;
     if(w.crossing!==undefined && this.plan){
       const {position,size}=this.plan.intersections[w.crossing];
-      const f=Math.min(1,Math.max(0,(this.signalClock%26-17)/8));
-      const dx=Math.floor(this.signalClock/26)%2===0?1:-1;
+      const f=w.progress??0;
+      const dx=w.direction;
       return {x:position.x+dx*(f-0.5)*(size+1.6),z:position.z+size/2-1.1,dx,dz:0};
     }
     const {lane,offset,direction}=w;
@@ -234,9 +246,23 @@ export class Crowd {
     const pose=this.clock-this.lastPose>1/(eco?18:30);
     if(pose) this.lastPose=this.clock;
     for(const [key,w] of this.walkers){
+      if(w.crossing!==undefined && this.plan && !reduced){
+        const cycle=Math.floor(this.signalClock/26);
+        if(cycle!==w.cycle){
+          if(w.progress===1)w.direction*=-1;
+          w.progress=0;w.cycle=cycle;w.wait=false;
+        }
+        const f=Math.min(1,Math.max(0,(this.signalClock%26-17)/8));
+        if(f>0 && !w.progress && !w.wait){
+          const {position,size}=this.plan.intersections[w.crossing];
+          const near=(m:Mesh)=>Math.abs(m.position.x-position.x)<size/2+3 && Math.abs(m.position.z-position.z-size/2+1.1)<4;
+          w.wait=this.traffic.some(t=>t.kind!=="plane" && near(t.mesh)) || !!(this.player && near(this.player));
+        }
+        if(!w.wait)w.progress=f;
+      }
       const speed=(1.04+(w.seed%53)/100)*(w.role==="Courier"?1.9:1);
-      const sit=key!==focus && w.crossing===undefined && w.role!=="Courier" && (this.clock+w.seed%47)%47<4;
-      if(!reduced && !sit){
+      const sit=!this.rain && key!==focus && w.crossing===undefined && w.role!=="Courier" && (this.clock+w.seed%47)%47<4;
+      if(!reduced && !sit && w.crossing===undefined){
         w.offset+=dt*w.direction*speed;
         if(w.offset>=w.lane.length || w.offset<=0){
           w.offset=Math.min(w.lane.length,Math.max(0,w.offset));
@@ -253,10 +279,11 @@ export class Crowd {
         continue;
       }
       const detail=key===focus || dist<(eco?10:18)**2*(w.near?1.44:1);
-      if(w.figure && detail!==w.near){w.figure.mesh.dispose();w.figure=undefined}
+      const wet=detail && this.rain && !eco;
+      if(w.figure && (detail!==w.near || w.wet!==wet)){w.figure.mesh.dispose();w.figure=undefined}
       if(!w.figure) {
-        w.near=detail;
-        w.figure=(detail?figure:distantFigure)(this.scene,this.material,key,w.seed,w.role);
+        w.near=detail;w.wet=wet;
+        w.figure=detail?figure(this.scene,this.material,key,w.seed,w.role,true,wet):distantFigure(this.scene,this.material,key,w.seed,w.role);
         if(detail){
           const disk=new Geometry();
           for(const r of [0.001,0.36,0.66,1]){
@@ -270,20 +297,31 @@ export class Crowd {
           }
           const shade=disk.mesh("soft shadow",this.scene);
           shade.material=this.shade;shade.hasVertexAlpha=true;shade.isPickable=false;
-          shade.parent=w.figure.mesh;
+          shade.parent=w.figure.mesh;w.figure.shadow=shade;
           shade.position.y=0.003;
         }
         this.onCreate?.(w.figure.mesh);
       }
       const mesh=w.figure.mesh;
-      const phase=w.crossing!==undefined?(this.signalClock%26>17 && this.signalClock%26<25?this.clock*9:0):(w.offset*4.7+w.seed%31)*w.direction;
+      const phase=w.crossing!==undefined?(!w.wait && this.signalClock%26>17 && this.signalClock%26<25?this.clock*9:0):(w.offset*4.7+w.seed%31)*w.direction;
       mesh.position.set(x,(w.crossing===undefined?0.13:0.073)-(sit?0.41*mesh.scaling.y:0)+(detail||reduced||sit?0:Math.sin(phase)**2*0.025),z);
       if(detail){
-        const shadow=mesh.getChildMeshes()[0];
+        const shadow=w.figure.shadow;
         if(shadow)shadow.position.y=sit?0.413:0.003;
       }
-      mesh.rotation.y=Math.atan2(dx,dz);
-      if((pose && dist<65**2) || key===focus)w.figure.animate(reduced?0:phase,sit,this.clock);
+      if(sit && !w.figure.seat){
+        const stool=new Geometry();
+        stool.prism(0,0.727,0,0.41,0.061,0.31,Color3.FromHexString("#956748"));
+        for(const side of [-1,1])stool.prism(side*0.16,0.41,0,0.045,0.33,0.24,Color3.FromHexString("#364752"));
+        const seat=stool.mesh("rest stool",this.scene);seat.isPickable=false;seat.material=this.material;seat.parent=mesh;w.figure.seat=seat;
+      }
+      if(w.figure.seat)w.figure.seat.isVisible=sit;
+      const yaw=Math.atan2(dx,dz);
+      if(w.yaw===undefined || reduced)w.yaw=yaw;
+      const gap=yaw-w.yaw;
+      w.yaw+=Math.atan2(Math.sin(gap),Math.cos(gap))*(1-Math.exp(-dt*11));
+      mesh.rotation.y=w.yaw;
+      if((pose && dist<65**2) || (key===focus && !reduced))w.figure.animate(reduced?0:phase,sit,this.clock);
     }
   }
 }

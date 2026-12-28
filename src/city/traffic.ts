@@ -1,3 +1,4 @@
+import {bodywork,Motors} from "./motors";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { MeshBuilder } from "@babylonjs/core/Meshes/meshBuilder";
 import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
@@ -20,7 +21,7 @@ export function model(scene: Scene, kind: Kind, paint: StandardMaterial) {
   const parts: Mesh[] = [];
   function part(hex: string, x: number, y: number, z: number, width: number, height: number, depth: number, wheel = false) {
     const mesh = wheel
-      ? MeshBuilder.CreateCylinder("tire", {diameter: height, height: width, tessellation: 10}, scene)
+      ? MeshBuilder.CreateCylinder("tire", {diameter: height, height: width, tessellation: 18}, scene)
       : MeshBuilder.CreateBox("panel", {width, height, depth}, scene);
     if (wheel) mesh.rotation.z = Math.PI / 2;
     mesh.position.set(x, y, z);
@@ -68,7 +69,16 @@ export function model(scene: Scene, kind: Kind, paint: StandardMaterial) {
     part(glass,0,0.92,2.92,0.79,0.48,0.06);
     for (const x of [-1.06,1.06]) part("#ff793a",x,1.15,-0.85,0.04,0.3,4);
   } else if (kind === "car") {
-    part("#1275ca",0,0.64,0,1.72,0.64,3.8);
+    parts.push(bodywork(scene,"#257bc2"));
+    for(const side of [-1,1]){
+      part("#253047",0.876*side,0.67,0.26,0.04,0.066,0.24);
+      part("#b8d4e3",0.877*side,0.705,0.26,0.041,0.036,0.2);
+      part("#142a43",0.69*side,1.43,-0.28,0.046,0.052,1.33);
+      part("#142a43",0.852*side,0.83,-0.03,0.042,0.18,0.024);
+    }
+    for(let j=0;j<4;j++)part("#b2d2df",0,0.52+0.057*j,1.948,0.64,0.014,0.016);
+    part("#e6eeef",0,0.428,1.93,0.39,0.105,0.03);
+    part("#1b2835",0,0.354,1.905,1.42,0.105,0.11);
     for(const x of [-0.86,0.86]) {
       part("#123351",x,0.49,0,0.09,0.16,1.68);
       part("#1275ca",x,1.08,0.57,0.26,0.12,0.23);
@@ -84,7 +94,13 @@ export function model(scene: Scene, kind: Kind, paint: StandardMaterial) {
     part("#ffbe32",0,0.66,0,0.49,0.45,1.4);
     part(glass,0,1,0.62,0.85,0.12,0.18);
     part("#243849",0,1.19,-0.12,0.49,0.73,0.45);
-    part("#ffd376",0,1.7,0.03,0.4,0.38,0.4);
+    part("#ffd376",0,1.7,0.03,0.4,0.38,0.4);taperRoof(0.69,0.7);
+    for(const d of [-1,1]){
+      part("#9aaeb7",d*0.15,0.67,0.717,0.056,0.83,0.06);
+      parts[parts.length-1].rotation.x=-0.21;
+      part("#292336",d*0.238,0.412,0.074,0.18,0.13,0.39);
+      part("#9eaebc",d*0.285,0.47,-0.49,0.11,0.13,0.64);
+    }
     part(glass,0,1.72,0.22,0.36,0.15,0.1);
     for(const x of [-0.26,0.26]) {
       part("#263144",x,1.22,0.25,0.12,0.16,0.7);
@@ -96,7 +112,7 @@ export function model(scene: Scene, kind: Kind, paint: StandardMaterial) {
   if (kind!=="plane") for (const sign of bike ? [0] : [-1,1]) {
     for (const z of truck ? [-2,-1,2] : bike ? [-0.78,0.78] : [-1.22,1.22]) {
       part("#10131c",sign*(truck?0.96:0.79),0.35,z,0.24,0.68,0,true);
-      part("#a7bcc8",sign*(truck?0.96:0.79),0.35,z,0.265,0.37,0,true);
+      part("#28364b",sign*(truck?0.96:0.79),0.35,z,0.265,0.37,0,true);
     }
     const tip = kind==="bus"?3.02:truck ? 2.9 : bike ? 0.71 : 1.91;
     part("#fff4b0", sign*0.58,0.77,tip,0.31,0.17,0.06);
@@ -111,7 +127,7 @@ export function model(scene: Scene, kind: Kind, paint: StandardMaterial) {
 }
 
 export interface Source {id:string;active:boolean;cpu?:number;io?:number;launchedBy?:string|null}
-export interface Trip {bytes:number;from:string;to:string;kind:Kind;reason:string;mesh:Mesh;path:Point2[];step:number;speed:number}
+export interface Trip {bytes:number;from:string;to:string;kind:Kind;reason:string;mesh:Mesh;path:Point2[];step:number;speed:number;spin:number;velocity:number}
 export class Fleet {
   private models: Record<Kind,Mesh>;
   readonly moving:Trip[]=[];
@@ -120,7 +136,10 @@ export class Fleet {
   private cursor=0;
   clock=0;
   private delivery=0;
+  readonly motors:Motors;
   private beacon:Mesh;
+  player:Mesh|null=null;
+  private bays=new Map<Point2,Trip>();
   private lights:OrganizedCityPlan["intersections"]=[];
 
   get phase(){return this.clock%26}
@@ -130,6 +149,9 @@ export class Fleet {
     const paint = new StandardMaterial("traffic paint",scene);
     paint.emissiveColor = new Color3(0.13,0.13,0.13);
     paint.specularColor=new Color3(0.09,0.09,0.09);
+    const lights=new StandardMaterial("road lamps",scene);
+    lights.emissiveColor.setAll(0.78);lights.backFaceCulling=false;
+    this.motors=new Motors(lights);
     this.beacon=MeshBuilder.CreateBox("service beacon",{width:1.12,height:0.17,depth:0.32},scene);
     const light=new StandardMaterial("emergency lights",scene);
     light.emissiveColor.set(0.12,0.47,1);
@@ -145,9 +167,10 @@ export class Fleet {
     return this.streets?.route(from,id)??[];
   }
 
+  clear(){this.bays.clear();this.tick(0,true);this.delivery=0;this.cursor=0}
   reset(plan:OrganizedCityPlan) {
     this.tick(0,true);
-    this.delivery=0;this.lights=plan.intersections.filter(i=>i.trafficLightsEnabled);this.streets=new Streets(plan);
+    this.bays.clear();this.delivery=0;this.lights=plan.intersections.filter(i=>i.trafficLightsEnabled);this.streets=new Streets(plan);
   }
 
   dispatch(sample:Traffic, updates:Source[], limit:number, selected:string|null) {
@@ -179,7 +202,7 @@ export class Fleet {
       mesh.position.set(path[0].x,kind==="plane"?14:0.15,path[0].z);
       mesh.rotation.y=Math.atan2(path[1].x-path[0].x,path[1].z-path[0].z);
       const bytes=kind==="plane"?(from==="internet"?sample.files[0]||sample.received:sample.sent||0):from==="downloads"?this.delivery:updates.find(u=>u.id===from)?.io ?? (from==="core"?sample.files[0]:0) ?? 0;
-      const trip={from,to,mesh,kind,reason,path,step:1,bytes,speed:kind==="plane"?9:kind==="truck"?14:kind==="bike"?22:18};
+      const trip={from,to,mesh,kind,reason,path,step:1,bytes,spin:0,velocity:kind==="plane"?9:2,speed:kind==="plane"?9:kind==="truck"?14:kind==="bike"?22:18};
       if(reason===sample.patrol){
         this.beacon.parent=mesh;
         this.beacon.position.set(0,kind==="truck"?2.42:1.55,kind==="truck"?2:-0.3);
@@ -213,6 +236,8 @@ export class Fleet {
   private finish(i:number) {
     const [t]=this.moving.splice(i,1);
     if(this.beacon.parent===t.mesh){this.beacon.parent=null;this.beacon.isVisible=false;}
+    this.motors.hide(t.mesh);
+    for(const [p,holder] of this.bays)if(holder===t)this.bays.delete(p);
     t.mesh.metadata=null;
     t.mesh.isPickable=false;
     t.mesh.isVisible=false;
@@ -225,7 +250,11 @@ export class Fleet {
       const t=this.moving[i];
       if(reduced){this.finish(i);continue;}
       const pos=t.mesh.position;
-      let remaining=dt*t.speed;
+      t.velocity=Math.min(t.speed,t.velocity+dt*10);
+      let remaining=dt*t.velocity;
+      const requested=remaining;
+      let steer=0;
+      const oldYaw=t.mesh.rotation.y;
       while(remaining>0 && t.step<t.path.length) {
         const target=t.path[t.step];
         const length=distance(pos,target);
@@ -235,15 +264,24 @@ export class Fleet {
         // Maintain a following distance without blocking adjacent or opposing lanes.
         if(t.kind!=="plane") {
           const horizontal=Math.abs(dx)>0.98;
-          if((horizontal || Math.abs(dz)>0.98) && !this.green(horizontal)){
+          if(horizontal || Math.abs(dz)>0.98){
             for(const {position:p,size} of this.lights){
               const x=p.x-pos.x,z=p.z-pos.z;
               if(Math.abs(x*dz-z*dx)>2.6) continue;
               const gap=x*dx+z*dz-size/2-3.4;
-              if(gap>=-0.001)move=Math.min(move,Math.max(0,gap));
+              if(gap < -0.001 || gap>move+8)continue;
+              let holder=this.bays.get(p);
+              if(holder && distance(p,holder.mesh.position)>size/2+6){this.bays.delete(p);holder=undefined}
+              if(!this.green(horizontal) || (holder && holder!==t)){
+                move=Math.min(move,Math.max(0,gap),Math.sqrt(22*Math.max(0,gap))*dt);
+              }else if(gap<=move+0.5)this.bays.set(p,t);
             }
           }
           const half=(v:Trip)=>v.kind==="truck" || v.kind==="bus"?3:v.kind==="car"?2:1.2;
+          if(this.player?.isVisible){
+            const x=this.player.position.x-pos.x,z=this.player.position.z-pos.z;
+            if(x*dx+z*dz>0 && Math.abs(x*dz-z*dx)<2.4)move=Math.min(move,Math.max(0,x*dx+z*dz-half(t)-2.5));
+          }
           for(const other of this.moving){
             if(other===t || other.kind==="plane") continue;
             const ax=other.mesh.position.x-pos.x,az=other.mesh.position.z-pos.z;
@@ -254,11 +292,20 @@ export class Fleet {
           }
         }
         if(move<0.00001) break;
-        t.mesh.rotation.y=Math.atan2(dx,dz);
+        const yaw=Math.atan2(dx,dz);
+        const delta=Math.atan2(Math.sin(yaw-oldYaw),Math.cos(yaw-oldYaw));
+        steer=Math.max(-0.35,Math.min(0.35,delta));
+        t.mesh.rotation.y=t.kind==="plane"?yaw:oldYaw+delta*Math.min(1,dt*8);
         pos.x+=dx*move;
         pos.z+=dz*move;
         remaining-=move;
         if(move===length) t.step++;
+      }
+      if(t.kind!=="plane" && dt>0){
+        const moved=requested-remaining;
+        t.velocity=moved/dt;
+        t.spin=(t.spin+moved/0.34)%(Math.PI*2);
+        this.motors.update(t.mesh,t.kind,t.spin,t.velocity<1 || remaining>0.001,steer);
       }
       if(t.kind==="plane") {
         const phase=(pos.x-internet.x)/(downloads.x-internet.x);

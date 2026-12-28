@@ -1,6 +1,6 @@
 # Third-Party Software Notices
 
-AI City of My Computer v0.3.2 includes open-source software. Project source remains privately licensed, but the following third-party licenses continue to apply to their components.
+AI City of My Computer v0.4.0 includes open-source software. Project source remains privately licensed, but the following third-party licenses continue to apply to their components.
 
 ## Runtime dependencies
 
@@ -13,6 +13,7 @@ AI City of My Computer v0.3.2 includes open-source software. Project source rema
 | serde_json | 1.0.150 | MIT OR Apache-2.0 |
 | rusqlite | 0.40.1 | MIT |
 | sysinfo | 0.39.6 | MIT |
+| windows-collections | 0.3.2 | MIT OR Apache-2.0 |
 | windows-rs | 0.62.2 | MIT OR Apache-2.0 |
 | winreg | 0.56.0 | MIT |
 
