@@ -6,7 +6,8 @@ Local Windows development checks for this source update
 | --- | --- |
 | TypeScript and Vite production build | Passed |
 | Frontend test groups | 13 passed |
-| Rust default suite | 19 passed, one live inventory test excluded by default |
+| Rust suite with live inventory enabled | 20 passed |
+| Clippy with warnings denied | Passed |
 | Babylon.js NullEngine | Passed character pose repeatability, picking, 500-process spacing, geometry and traffic checks |
 | Windows desktop preview | Opened Processes, followed a live process and inspected the animated pedestrian and resource panel |
 

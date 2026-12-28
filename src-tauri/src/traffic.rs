@@ -83,7 +83,7 @@ pub fn sample(system: &System, watch: bool) -> Traffic {
     let watching = current.is_some();
     let received = if let Some(networks) = last.networks.as_mut() {
         networks.refresh(true);
-        networks.iter().map(|(_, data)| data.received()).sum()
+        networks.values().map(|data| data.received()).sum()
     } else {
         last.networks = Some(sysinfo::Networks::new_with_refreshed_list());
         0
@@ -96,7 +96,7 @@ pub fn sample(system: &System, watch: bool) -> Traffic {
         sent: last
             .networks
             .as_ref()
-            .map_or(0, |n| n.iter().map(|(_, d)| d.transmitted()).sum()),
+            .map_or(0, |n| n.values().map(|d| d.transmitted()).sum()),
         station: crate::station::sample(system),
         files,
         watching,
