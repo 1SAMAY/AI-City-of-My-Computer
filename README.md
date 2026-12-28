@@ -1,4 +1,4 @@
-# AI City of My Computer · Living City v0.3.0 preview
+# AI City of My Computer · Living City v0.3.1 preview
 
 Open **City tools** for Drive (WASD), Drone (WASD + E/Q), Hardware, GPS, Photo or Live backdrop. Escape exits. Backdrop uses a fullscreen bottommost window while AI City runs. It does not replace the Windows wallpaper. Click the map to visit a location. The gold route approximates a path from the nearest building or system hub. Select an application and press Enter Office to visit a shared furnished room. Open Application asks Windows to open a unique same-name Start menu shortcut.
 

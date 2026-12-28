@@ -526,7 +526,7 @@ async function writeLocalExport(kind: "backup" | "diagnostics"): Promise<ExportR
     : {
         schemaVersion: 1,
         product: "AI City of My Computer",
-        version: "0.3.0",
+        version: "0.3.1",
         createdAt: new Date().toISOString(),
         platform: "Windows x64",
         inventory: {

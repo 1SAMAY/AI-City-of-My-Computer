@@ -1,3 +1,5 @@
+import { figure } from "./person";
+export { figure };
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
@@ -13,9 +15,9 @@ export interface RunningProcess {
 export const identity=(p:RunningProcess)=>p.pid+":"+p.started;
 interface Lane { x:number; z:number; axis:"x"|"z"; length:number; app?:string }
 interface Walker {
-  role?:string; crossing?:number; lane:Lane; seed:number; offset:number; direction:number; figure?:Figure;
+  near?:boolean; role?:string; crossing?:number; lane:Lane; seed:number; offset:number; direction:number; figure?:Figure;
 }
-interface Figure {mesh:Mesh; animate:(phase:number,sit?:boolean)=>void}
+interface Figure {mesh:Mesh; animate:(phase:number,sit?:boolean,time?:number)=>void}
 
 // Reserve a separate strip for each pedestrian, clear of driveways, corners and lamp posts.
 export function sidewalks(plan:OrganizedCityPlan, count:number):Lane[] {
@@ -52,7 +54,7 @@ export function sidewalks(plan:OrganizedCityPlan, count:number):Lane[] {
   return lanes;
 }
 
-export function figure(scene:Scene,material:StandardMaterial,key:string,seed:number,role=""):Figure {
+function distantFigure(scene:Scene,material:StandardMaterial,key:string,seed:number,role=""):Figure {
   const g=new Geometry();
   const color=Color3.FromHexString;
   const skin=["#f2be92","#c87e51","#854a34","#e3a376","#ac6944","#663b2f"][seed%6];
@@ -160,12 +162,18 @@ export class Crowd {
   private lanes:Lane[]=[];
   private walkers=new Map<string,Walker>();
   private material:StandardMaterial;
+  private shade:StandardMaterial;
   private plan?:OrganizedCityPlan;
   private clock=0;
   private lastPose=-1;
   constructor(private scene:Scene,private onCreate?:(mesh:Mesh)=>void){
+    this.shade=new StandardMaterial("contact shade",scene);
+    this.shade.disableLighting=true;
+    this.shade.emissiveColor.set(0.015,0.024,0.06);
+    this.shade.backFaceCulling=false;
+    this.shade.alpha=0.41;
     this.material=new StandardMaterial("street clothing",scene);
-    this.material.emissiveColor=new Color3(0.19,0.19,0.19);
+    this.material.emissiveColor=new Color3(0.24,0.21,0.19);
     this.material.specularColor=Color3.Black();
     this.material.backFaceCulling=false;
   }
@@ -227,7 +235,7 @@ export class Crowd {
     if(pose) this.lastPose=this.clock;
     for(const [key,w] of this.walkers){
       const speed=(1.04+(w.seed%53)/100)*(w.role==="Courier"?1.9:1);
-      const sit=w.crossing===undefined && w.role!=="Courier" && (this.clock+w.seed%47)%47<4;
+      const sit=key!==focus && w.crossing===undefined && w.role!=="Courier" && (this.clock+w.seed%47)%47<4;
       if(!reduced && !sit){
         w.offset+=dt*w.direction*speed;
         if(w.offset>=w.lane.length || w.offset<=0){
@@ -244,15 +252,38 @@ export class Crowd {
         }
         continue;
       }
+      const detail=key===focus || dist<(eco?10:18)**2*(w.near?1.44:1);
+      if(w.figure && detail!==w.near){w.figure.mesh.dispose();w.figure=undefined}
       if(!w.figure) {
-        w.figure=figure(this.scene,this.material,key,w.seed,w.role);
+        w.near=detail;
+        w.figure=(detail?figure:distantFigure)(this.scene,this.material,key,w.seed,w.role);
+        if(detail){
+          const disk=new Geometry();
+          for(const r of [0.001,0.36,0.66,1]){
+            const base=disk.positions.length/3;
+            for(let j=0;j<20;j++){
+              const a=j*Math.PI/10;
+              disk.positions.push(0.36*r*Math.cos(a),0,0.47*r*Math.sin(a));
+              disk.colors.push(1,1,1,1-r);disk.uv.push(0,0);
+              if(base){const k=(j+1)%20;disk.indices.push(base+j,base+k,base+j-20,base+k,base+k-20,base+j-20)}
+            }
+          }
+          const shade=disk.mesh("soft shadow",this.scene);
+          shade.material=this.shade;shade.hasVertexAlpha=true;shade.isPickable=false;
+          shade.parent=w.figure.mesh;
+          shade.position.y=0.003;
+        }
         this.onCreate?.(w.figure.mesh);
       }
       const mesh=w.figure.mesh;
       const phase=w.crossing!==undefined?(this.signalClock%26>17 && this.signalClock%26<25?this.clock*9:0):(w.offset*4.7+w.seed%31)*w.direction;
-      mesh.position.set(x,0.13-(sit?0.41*mesh.scaling.y:0)+(reduced||sit?0:Math.sin(phase)**2*0.025),z);
+      mesh.position.set(x,(w.crossing===undefined?0.13:0.073)-(sit?0.41*mesh.scaling.y:0)+(detail||reduced||sit?0:Math.sin(phase)**2*0.025),z);
+      if(detail){
+        const shadow=mesh.getChildMeshes()[0];
+        if(shadow)shadow.position.y=sit?0.413:0.003;
+      }
       mesh.rotation.y=Math.atan2(dx,dz);
-      if(pose && dist<65**2) w.figure.animate(phase,sit);
+      if((pose && dist<65**2) || key===focus)w.figure.animate(reduced?0:phase,sit,this.clock);
     }
   }
 }

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
 import { Ray } from "@babylonjs/core/Culling/ray";
-import { Crowd,sidewalks,identity } from "./src/city/people";
+import { figure, Crowd,sidewalks,identity } from "./src/city/people";
 import { tower,footprint } from "./src/city/architecture";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Streets } from "./src/city/routes";
@@ -25,6 +25,22 @@ function checkHit(mesh) {
   const ray=new Ray(center.add(new Vector3(0,0,-10)),new Vector3(0,0,1));
   assert.ok(scene.pickWithRay(ray,m=>m===mesh && m.isPickable).pickedMesh===mesh,mesh.name);
 }
+import {StandardMaterial} from "@babylonjs/core/Materials/standardMaterial";
+const clothing=new StandardMaterial("clothing",scene);
+for(const [i,role] of ["Gamer","Maintenance","Artist","Programmer","Courier","Employee"].entries()){
+  const actor=figure(scene,clothing,"test-"+i,123453+i*9138,role);
+  assert.equal(actor.mesh.metadata.person,"test-"+i);
+  for(const phase of [0,1.57,3.14,4.71]){
+    actor.animate(phase,false,phase);
+    assert.ok(actor.mesh.getVerticesData("position").every(Number.isFinite));
+    assert.ok(actor.mesh.getVerticesData("normal").every(Number.isFinite));
+  }
+  checkHit(actor.mesh);
+  actor.animate(0,true,2);
+  assert.ok(actor.mesh.getVerticesData("position").every(Number.isFinite));
+  actor.mesh.dispose();
+}
+console.log("Detailed character poses, normals and selection passed");
 const fleet = new Fleet(scene);
 const apps=Array.from({length:94},(_,i)=>({id:"app-"+i,category:"Development",legacyIds:[]}));
 const plan=generateSeparatedSquareCity(apps);

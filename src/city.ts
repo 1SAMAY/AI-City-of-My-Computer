@@ -926,6 +926,9 @@ export class CityRenderer {
   }
 
   private positionLabels():void {
+    const layer=document.getElementById("building-labels")!;
+    layer.hidden=!!this.personFocus || this.indoor;
+    if(layer.hidden)return;
     const width=this.canvas.clientWidth,height=this.canvas.clientHeight;
     const viewport=this.camera.viewport.toGlobal(width,height);
     const blocked:{x:number; y:number}[]=[];
@@ -974,11 +977,11 @@ export class CityRenderer {
       if(!person) this.personFocus=null;
       else {
         const {x,z,dx,dz}=person;
-        const targetAngle=Math.atan2(dx,dz)+0.46;
+        const targetAngle=Math.atan2(dx,dz)+0.29;
         if(this.orbitAngle===null) this.orbitAngle=targetAngle;
         const diff=targetAngle-this.orbitAngle;
         this.orbitAngle+=Math.atan2(Math.sin(diff),Math.cos(diff))*(1-Math.exp(-5*dt));
-        this.camera.position.set(x+4*Math.sin(this.orbitAngle),1.55,z+4*Math.cos(this.orbitAngle));
+        this.camera.position.set(x+2.85*Math.sin(this.orbitAngle),1.42,z+2.85*Math.cos(this.orbitAngle));
         this.camera.setTarget(new Vector3(x,0.96,z));
       }
     }
