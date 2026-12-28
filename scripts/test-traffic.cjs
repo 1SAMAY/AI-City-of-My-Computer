@@ -35,6 +35,11 @@ for(const [i,role] of ["Gamer","Maintenance","Artist","Programmer","Courier","Em
     assert.ok(actor.mesh.getVerticesData("position").every(Number.isFinite));
     assert.ok(actor.mesh.getVerticesData("normal").every(Number.isFinite));
   }
+  actor.animate(1.57,false,1);
+  const reference=Float32Array.from(actor.mesh.getVerticesData("position"));
+  for(let frame=0;frame<120;frame++)actor.animate(frame/10,false,frame/30);
+  actor.animate(1.57,false,1);
+  assert.deepEqual(Float32Array.from(actor.mesh.getVerticesData("position")),reference);
   checkHit(actor.mesh);
   actor.animate(0,true,2);
   assert.ok(actor.mesh.getVerticesData("position").every(Number.isFinite));
