@@ -1,3 +1,21 @@
+# Living City v0.3.2 preview checks
+
+Local Windows development checks for this source update
+
+| Check | Outcome |
+| --- | --- |
+| TypeScript and Vite production build | Passed |
+| Frontend test groups | 13 passed |
+| Rust default suite | 19 passed, one live inventory test excluded by default |
+| Babylon.js NullEngine | Passed character pose repeatability, picking, 500-process spacing, geometry and traffic checks |
+| Windows desktop preview | Opened Processes, followed a live process and inspected the animated pedestrian and resource panel |
+
+For reproduction steps, see [Build and test](BUILD.md). These checks cover the local development build. Clean installation, long-duration performance, full feature coverage and sustained FPS remain unverified for this preview.
+
+---
+
+## Archived results
+
 # AI City of My Computer v0.1.2 Test and Performance Report
 
 Test date: **2026-07-21**

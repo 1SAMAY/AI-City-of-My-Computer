@@ -1,3 +1,21 @@
+# Living City v0.3.2 preview
+
+This Windows preview improves pedestrian faces, clothing and joint movement. Select **Processes** and choose a running process to inspect the new model. The animation resets from its original pose each frame to prevent body drift.
+
+## Upgrading from v0.1.2
+
+Back up your city before switching versions. The new layout separates applications into individual blocks, so building positions can change. Settings and layouts use the existing local app data directory. Optional Chrome monitoring can be toggled in Settings.
+
+## Preview limits
+
+The local assistant uses rules. Network activity and service vehicles are estimates. The same furnished room is used for office visits. Live backdrop uses a fullscreen window. Hardware counters depend on Windows sensor support. This source update includes no signed installer.
+
+[Build from source](BUILD.md) · [User guide](USER_GUIDE.md) · [Changes](CHANGELOG.md)
+
+---
+
+## Archived release notes
+
 # AI City of My Computer v0.1.2 — Separated Square Plots Update
 
 Release date: **2026-07-21**
