@@ -2,6 +2,7 @@ mod chrome_downloads;
 mod exports;
 mod hardware;
 mod inventory;
+mod station;
 mod storage;
 mod traffic;
 
@@ -26,6 +27,23 @@ struct StorageState {
 }
 
 #[tauri::command]
+async fn open_application(state: State<'_, AppState>, id: String) -> Result<(), String> {
+    let name = state
+        .inventory
+        .read()
+        .map_err(|_| "Inventory unavailable")?
+        .iter()
+        .find(|a| a.info.id == id)
+        .ok_or("Unknown application")?
+        .info
+        .display_name
+        .clone();
+    tauri::async_runtime::spawn_blocking(move || station::launch(name))
+        .await
+        .map_err(|_| "Shortcut lookup failed")?
+}
+
+#[tauri::command]
 async fn probe_hardware() -> Result<HardwareProfile, String> {
     tauri::async_runtime::spawn_blocking(hardware::probe)
         .await
@@ -47,7 +65,10 @@ async fn refresh_inventory(state: State<'_, AppState>) -> Result<InventoryResult
 }
 
 #[tauri::command]
-async fn sample_activity(state: State<'_, AppState>, watch: bool) -> Result<ActivityResult, String> {
+async fn sample_activity(
+    state: State<'_, AppState>,
+    watch: bool,
+) -> Result<ActivityResult, String> {
     let apps = state
         .inventory
         .read()
@@ -124,6 +145,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            open_application,
             probe_hardware,
             refresh_inventory,
             sample_activity,

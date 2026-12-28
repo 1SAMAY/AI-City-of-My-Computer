@@ -103,4 +103,4 @@ Diagnostics exclude application names, publishers, versions, process names, and 
 
 ## Local data
 
-Production data is stored in `%APPDATA%\com.samay.aicity\ai-city.db`. SQLite is bundled. AI City reads Windows inventory and active-process metadata but cannot launch, modify, uninstall, or update other applications.
+Production data is stored in `%APPDATA%\com.samay.aicity\ai-city.db`. SQLite is bundled. AI City reads Windows inventory and active-process metadata and can launch matching Start menu shortcuts from the building inspector.

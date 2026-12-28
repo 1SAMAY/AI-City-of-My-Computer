@@ -140,6 +140,8 @@ pub fn sample_activity(apps: &[AppRecord], watch: bool) -> ActivityResult {
     static SYSTEM: std::sync::LazyLock<std::sync::Mutex<System>> =
         std::sync::LazyLock::new(|| std::sync::Mutex::new(System::new()));
     let mut system = SYSTEM.lock().unwrap_or_else(|e| e.into_inner());
+    system.refresh_cpu_usage();
+    system.refresh_memory();
     let cores = std::thread::available_parallelism().map_or(1, |n| n.get()) as f32;
     let mut cpu = vec![0.0f32; apps.len()];
     let mut memory = vec![0u64; apps.len()];

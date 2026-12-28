@@ -1,3 +1,7 @@
+import { solarLight } from "./city/sun";
+import { Campus } from './city/campus';
+import { model } from './city/traffic';
+import { figure } from './city/people';
 import "@babylonjs/core/Culling/ray";
 import { Crowd, type RunningProcess } from "./city/people";
 import { tower } from "./city/architecture";
@@ -68,7 +72,70 @@ export interface CityRenderStats {
 import { COLORS } from "./city/palette.js";
 
 export class CityRenderer {
-  sky = "cycle";
+  sky = "local";
+  weather="clear";
+  coordinates?:[number,number];
+  hardware(){
+    this.camera.position.set(4,79,-145);
+    this.camera.setTarget(new Vector3(0,5,-25));
+  }
+  private campus:Campus;
+  private car:Mesh;
+  private speed=0;
+  private indoor=false;
+  private transitions=new Map<string,{actor:ReturnType<typeof figure>;t:number;exit:boolean;build:boolean;remove:boolean;body:Mesh}>();
+  private sampled=false;
+  private flight?:{start:Vector3;end:Vector3;target:Vector3;t:number};
+  private crew:ReturnType<typeof figure>[]=[];
+  get plan(){return this.organizedPlan}
+  directions(id:string){return this.organizedPlan?this.fleet.directions(this.car.isVisible?this.car.position:this.eye,id,this.organizedPlan):[]}
+  get eye(){return this.camera.position}
+  get driving(){return this.car.isVisible}
+  enter(){
+    this.indoor=true;
+    this.camera.position.set(0,2301.9,-6);
+    this.camera.setTarget(new Vector3(0,2301.4,2));
+  }
+  drive(){
+    this.speed=0;
+    this.car.position.set(1.4,0.15,-70);
+    this.car.rotation.y=0;
+    this.car.isVisible=true;
+    this.canvas.focus();
+  }
+  visit(x:number,z:number){
+    this.camera.position.set(x+12,25,z-34);
+    this.camera.setTarget(new Vector3(x,5,z));
+  }
+  private change(id:string,body:Mesh,exit:boolean,build=false){
+    const old=this.transitions.get(id);
+    if(this.reducedMotion || old?.build || this.transitions.size>=20)return;
+    old?.actor.mesh.dispose();
+    const actor=figure(this.scene,this.trimPaint,id,1729+id.length,build?"Builder":"Employee");
+    actor.mesh.metadata={appId:id};
+    if(build && !exit)body.scaling.y=0.01;
+    this.transitions.set(id,{actor,body,exit,build,remove:exit&&build,t:0});
+  }
+  private animateChanges(dt:number){
+    for(const [id,event] of this.transitions){
+      const {body,actor,build,exit,remove}=event;
+      event.t+=dt;
+      const f=this.reducedMotion?1:Math.min(1,event.t/(build?6:3));
+      const {x,z}=body.position;
+      const a=body.rotation.y;
+      const extent=body.getBoundingInfo().boundingBox.extendSize;
+      const r=extent.z+0.42+(build?2:5*(exit?f:1-f));
+      actor.mesh.position.set(x+r*Math.sin(a),0.13,z+r*Math.cos(a));
+      actor.mesh.rotation.y=a+(exit?0:Math.PI);
+      actor.animate(event.t*7);
+      if(build){
+        body.scaling.y=Math.max(0.01,remove?1-f:f);
+        body.position.y=extent.y*body.scaling.y;
+        for(const m of this.buildingDetails.get(id)??[])m.scaling.y=body.scaling.y;
+      }
+      if(f>=1){actor.mesh.dispose();if(remove)body.dispose();this.transitions.delete(id);}
+    }
+  }
   private readonly crowd:Crowd;
   private personFocus:string|null=null;
   private orbitAngle:number|null=null;
@@ -153,6 +220,7 @@ export class CityRenderer {
     this.camera.maxZ = organizedPlan ? 1800 : 700;
     this.camera.fov = organizedPlan ? 0.95 : this.camera.fov;
     this.camera.ellipsoid = new Vector3(0.45, 0.9, 0.45);
+    this.camera.keysUpward.push(69);this.camera.keysDownward.push(81);
     this.camera.keysUp.push(87);
     this.camera.keysDown.push(83);
     this.camera.keysLeft.push(65);
@@ -179,12 +247,23 @@ export class CityRenderer {
     this.trimPaint.emissiveColor=new Color3(0.32,0.32,0.32);
     this.trimPaint.specularColor=new Color3(0.12,0.12,0.12);
     this.trimPaint.backFaceCulling=false;
+    this.car=model(this.scene,"car",this.trimPaint);
+    this.campus=new Campus(this.scene);
+    for(const m of this.scene.meshes)if(m instanceof Mesh && m.material?.name==="civic")this.glow.addExcludedMesh(m);
     this.createGround(organizedPlan);
     this.organizedEnvironment = organizedPlan
       ? new OrganizedEnvironment(this.scene, organizedPlan)
       : null;
     this.createCore(organizedPlan);
     this.createTerminals();
+    for(const [i,text] of ["POWER","RAM","GPU","DISK","RADIO","RECYCLE"].entries()){
+      const sign=MeshBuilder.CreatePlane(text,{width:21,height:5},this.scene);
+      sign.position.set(-75+i*30,26,-27);sign.billboardMode=Mesh.BILLBOARDMODE_ALL;
+      const mat=new StandardMaterial(text,this.scene);
+      const tex=new DynamicTexture(text,{width:512,height:128},this.scene,false);
+      tex.drawText(text,null,88,"bold 80px Arial","#8bffeb","#0c2138",true);
+      mat.emissiveTexture=tex;mat.disableLighting=true;sign.material=mat;sign.isPickable=false;
+    }
     this.createLandmarks(organizedPlan);
 
     // Remember the object under the pointer before it moves on the next frame.
@@ -214,7 +293,7 @@ export class CityRenderer {
       ({w:"w",s:"s",a:"a",d:"d"} as Record<string,string>)[e.key.toLowerCase()];
     window.addEventListener("keydown",e=>{
       const key=walkKey(e);
-      if(!key || this.cameraMode!=="walk" || e.ctrlKey || e.altKey || e.metaKey ||
+      if(!key || (this.cameraMode!=="walk" && !this.driving) || e.ctrlKey || e.altKey || e.metaKey ||
         (e.target instanceof HTMLElement && e.target.matches("input,select,textarea,[contenteditable]"))) return;
       e.preventDefault();
       e.stopImmediatePropagation();
@@ -233,14 +312,19 @@ export class CityRenderer {
 
   setApps(apps: CityApp[], layout: Record<string, BuildingLayout>): void {
     const incoming = new Set(apps.map((app) => app.id));
-    for (const [id] of this.buildings) {
+    const populated=this.buildings.size>0;
+    for (const [id,previous] of this.buildings) {
       if (incoming.has(id)) continue;
+      if(!this.reducedMotion && this.transitions.size<20 && !this.transitions.has(id)){
+        const ghost=previous.clone("demolition");ghost.isPickable=false;
+        this.change(id,ghost,true,true);
+      }
       this.disposeBuilding(id);
       this.appCategories.delete(id);
       this.activeIds.delete(id);
       if (this.selectedId === id) this.select(null);
     }
-    this.activeIds.clear();
+    if(!populated)this.activeIds.clear();
 
     for (const app of apps) {
       const position = layout[app.id];
@@ -262,6 +346,7 @@ export class CityRenderer {
           mesh = this.createFallbackBuilding(app, position, signature);
         }
         this.buildings.set(app.id, mesh);
+        if(populated && !existing)this.change(app.id,mesh,false,true);
       }
       this.appCategories.set(app.id, app.category);
       if (app.active) this.activeIds.add(app.id);
@@ -306,10 +391,13 @@ export class CityRenderer {
   updateActivity(updates: Array<{ id: string; active: boolean; cpu?: number }>): void {
     this.busy.clear();
     for (const update of updates) {
+      const body=this.buildings.get(update.id);
+      if(this.sampled && body && this.activeIds.has(update.id)!==update.active)this.change(update.id,body,!update.active);
       if (update.active && (update.cpu ?? 0) >= 5) this.busy.add(update.id);
       if (update.active) this.activeIds.add(update.id);
       else this.activeIds.delete(update.id);
     }
+    this.sampled=true;
     this.updateMaterials();
   }
 
@@ -318,6 +406,7 @@ export class CityRenderer {
     if (id && !this.buildings.has(id)) id = null;
     this.selectedId = id;
     this.updateMaterials();
+    if(id && focus && this.driving)this.car.isVisible=false;
     if (id && focus && this.cameraMode === "fly") this.focus(id);
     this.onSelect(id);
   }
@@ -348,6 +437,16 @@ export class CityRenderer {
   private following:Trip|null=null;
 
   dispatch(sample: Traffic, updates:Source[]):Trip[] {
+    if(sample.station)this.campus.sample(sample.station);
+    if(sample.patrol?.includes("servicing") && !this.crew.length){
+      for(let i=0;i<3;i++){
+        const actor=figure(this.scene,this.trimPaint,"",1740+i,"Maintenance");
+        actor.mesh.isPickable=false;actor.mesh.position.set(15+1.7*i,0.13,16);
+        this.crew.push(actor);
+      }
+    }else if(!sample.patrol?.includes("servicing")){
+      this.crew.splice(0).forEach(a=>a.mesh.dispose());
+    }
     if (!this.organizedPlan || this.reducedMotion || this.paused) return [];
     this.fleet.dispatch(sample,updates,this.quality==="eco"?5:this.quality==="balanced"?12:22,this.selectedId);
     return this.fleet.moving;
@@ -364,8 +463,11 @@ export class CityRenderer {
 
   private lighting(dt: number): void {
     if (!this.reducedMotion && this.sky === "cycle") this.cycleTime += dt;
-    const day = this.sky === "day" ? 1 : this.sky === "night" ? 0 :
+    const now=new Date();
+    const local=solarLight(now,this.coordinates);
+    const day = this.sky==="local"?local:this.sky === "day" ? 1 : this.sky === "night" ? 0 :
       (1 - Math.cos(this.cycleTime * Math.PI / 180)) / 2;
+    if(this.indoor){this.directional.intensity=0.38;this.lastSky=-1;return}
     if (Math.abs(day-this.lastSky)<0.002) return;
     this.lastSky = day;
     const dusk = 4 * day * (1-day);
@@ -413,6 +515,7 @@ export class CityRenderer {
   setCameraMode(mode: CameraMode): void {
     this.stopTour();
     this.walkKeys.clear();
+    this.indoor=false;this.car.isVisible=false;
     this.cameraMode = mode;
     const walking = mode === "walk";
     this.camera.cameraDirection.setAll(0);
@@ -455,6 +558,7 @@ export class CityRenderer {
   }
 
   stopTour(): void {
+    this.flight=undefined;
     this.personFocus=null;
     this.following=null;
     if (!this.tourActive) return;
@@ -799,8 +903,10 @@ export class CityRenderer {
     if (!mesh) return;
     const height = mesh.getBoundingInfo().boundingBox.extendSizeWorld.y * 2;
     const target = mesh.position.clone();
-    this.camera.position = target.add(new Vector3(11, Math.max(8, height*0.52), -Math.max(21,height*1.32)));
-    this.camera.setTarget(target);
+    const end=target.add(new Vector3(11,Math.max(8,height*0.52),-Math.max(21,height*1.32)));
+    if(!this.reducedMotion && Vector3.Distance(this.camera.position,end)>60){
+      this.flight={start:this.camera.position.clone(),end,target,t:0};
+    }else{this.camera.position.copyFrom(end);this.camera.setTarget(target);}
   }
 
   private lastLabelTime=0;
@@ -847,6 +953,21 @@ export class CityRenderer {
     const dt = this.lastRenderedAt ? Math.min(0.1,(now-this.lastRenderedAt)/1000) : 0;
     this.lighting(dt);
     this.fleet.tick(dt,this.reducedMotion);
+    this.crowd.signalClock=this.fleet.clock;
+    this.animateChanges(dt);
+    if(!this.reducedMotion)this.crew.forEach((a,i)=>a.animate(this.fleet.clock*4+i));
+    if(this.flight){
+      const f=this.flight;
+      f.t=Math.min(1,f.t+dt/1.35);
+      const p=f.t*f.t*(3-2*f.t);
+      Vector3.LerpToRef(f.start,f.end,p,this.camera.position);
+      this.camera.position.y+=Math.sin(p*Math.PI)*75;
+      this.camera.setTarget(f.target);
+      if(f.t===1)this.flight=undefined;
+    }
+    const id=this.selectedId??"";
+    this.campus.tick(this.reducedMotion?0:dt,this.camera.position,this.weather,this.buildings.get(id),this.activeIds.has(id));
+    this.scene.fogDensity=this.weather==="fog"?0.009:this.weather==="clear"?0.00065:0.002;
     this.crowd.tick(dt,this.camera.position,this.reducedMotion,this.quality==="eco",this.personFocus);
     if(this.personFocus) {
       const person=this.crowd.location(this.personFocus);
@@ -885,18 +1006,34 @@ export class CityRenderer {
       this.camera.position.set(pose.x, pose.y, pose.z);
       this.camera.setTarget(new Vector3(0, pose.targetY, 0));
     }
-    if(this.cameraMode==="walk"){
+    if(this.cameraMode==="walk" || this.driving){
       const down=(key:string)=>{
         const k=this.walkKeys.get(key);
         return k && (k.held || k.until>now) ? 1 : 0;
       };
       const forward=down("w")-down("s"), right=down("d")-down("a");
+      if(this.driving){
+        this.speed=(this.speed+forward*dt*21)*Math.exp(-dt*0.74);
+        const m=this.car;
+        m.rotation.y+=right*dt*1.7;
+        const dir=new Vector3(Math.sin(m.rotation.y),0,Math.cos(m.rotation.y));
+        const next=m.position.add(dir.scale(dt*this.speed));
+        const valid=this.organizedPlan?.roads.some(r=>{
+          const pad=r.width/2-0.96;
+          return next.x>=r.start.x-pad && next.x<=r.end.x+pad && next.z>=r.start.z-pad && next.z<=r.end.z+pad;
+        });
+        if(valid)m.position.copyFrom(next);else this.speed=0;
+        this.camera.position.copyFrom(m.position.subtract(dir.scale(8)));this.camera.position.y=4;
+        this.camera.setTarget(m.position.add(dir.scale(5)));
+      }else{
       const step=dt*5.5/Math.max(1,Math.hypot(forward,right));
       const yaw=this.camera.rotation.y;
       this.camera.cameraDirection.set(
         step*(Math.sin(yaw)*forward+Math.cos(yaw)*right),0,
         step*(Math.cos(yaw)*forward-Math.sin(yaw)*right));
-      this.camera.position.y=1.9;
+      this.camera.position.y=this.indoor?2301.9:1.9;
+      if(this.indoor)for(const a of ["x","z"] as const)this.camera.position[a]=Math.max(-7.4,Math.min(7.4,this.camera.position[a]));
+      }
     } else if(!this.personFocus) this.camera.position.y=Math.max(2.2,this.camera.position.y);
     if (!this.reducedMotion && this.glow.isEnabled) {
       this.pulse += this.engine.getDeltaTime() / 1000;
@@ -905,6 +1042,13 @@ export class CityRenderer {
     this.organizedEnvironment?.update(this.camera.position);
     this.scene.render();
     if(now-this.lastLabelTime>80){
+      const wet=this.weather==="rain" || this.weather==="storm";
+      const road=this.scene.getMaterialByName("organized-road") as StandardMaterial;
+      road?.specularColor.setAll(wet?0.95:0.11);
+      for(const [i,label] of ["organized-traffic-signal","north-south"].entries()){
+        const m=this.scene.getMaterialByName(label) as StandardMaterial;
+        m?.emissiveColor.copyFromFloats(...(this.fleet.green(i===0)?[0.1,1,0.42]:[1,0.03,0.01]) as [number,number,number]);
+      }
       this.lastLabelTime=now;
       this.positionLabels();
     }

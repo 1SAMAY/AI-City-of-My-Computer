@@ -956,3 +956,19 @@ button.process-row small:nth-child(2){color:#9fb4c9}
   #subject button{margin-top:7px}
 }
 
+
+#tools,#studio,#map30{position:absolute;right:14px;top:12px;border:1px solid #38536a;border-radius:12px;background:#091424f7;color:#a0f8e7;z-index:6;padding:9px 13px}
+#tools,.modes button,#map30{cursor:pointer}
+#studio{top:55px;width:min(358px,94%);max-height:calc(100% - 108px);overflow:auto;color:#cfdfef;line-height:1.55;font-size:12px}
+#studio small{color:#91adc9}
+#studio input{margin-top:5px;border:1px solid #356376;background:#061322;color:white;padding:10px;border-radius:7px;width:100%}
+.modes{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0}
+.modes button{border:none;background:#183a4a;border-radius:7px;color:#9affea;font:600 12px "Segoe UI";padding:8px}
+.modes button:hover,#tools:hover{background:#255965}
+#vitals,#reply{white-space:pre-line;overflow-wrap:anywhere}
+#map30{width:min(300px,60%);top:56px;padding:0;z-index:5}
+#spark{width:100%;margin-top:8px}
+#rain{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+body.photo .viewport{position:fixed;inset:0;width:100vw;height:100vh;z-index:999;background:#030711}
+body.photo .viewport>:not(#city-canvas):not(#rain){display:none!important}
+#details-content button{width:100%;margin-top:7px}

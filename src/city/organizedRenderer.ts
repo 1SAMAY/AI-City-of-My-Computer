@@ -364,7 +364,10 @@ export class OrganizedEnvironment {
     const metal = material(scene, "organized-street-metal", "#111927", "#03101a", "#294d62");
     const lamp = material(scene, "organized-street-lamp", "#bdf8ff", "#4edcf8", "#ffffff");
     const signal = material(scene, "organized-traffic-signal", "#17211f", "#36e79c", "#7effcf");
+    const alternate=material(scene,"north-south","#240d10","#ff3838");
     const visuals = roadVisuals(plan);
+    const lights=visuals.trafficSignals;
+    this.meshes.push(instanceBox(scene,"north-south-lights",lights.filter((_,i)=>[1,2].includes(i%4)),alternate));
     this.meshes.push(
       instanceBox(scene, "organized-road-surfaces", visuals.surfaces, road),
       instanceBox(scene, "organized-intersections", visuals.intersections, road),
@@ -373,7 +376,7 @@ export class OrganizedEnvironment {
       instanceBox(scene, "organized-lane-markings", visuals.markings, marking),
       instanceBox(scene, "organized-crosswalks", visuals.crosswalks, crossing),
       instanceBox(scene, "organized-traffic-poles", visuals.trafficPoles, metal),
-      instanceBox(scene, "organized-traffic-signals", visuals.trafficSignals, signal),
+      instanceBox(scene, "organized-traffic-signals", lights.filter((_,i)=>[0,3].includes(i%4)), signal),
     );
 
     if (plan.layoutEngineVersion === "separated-square-plots-v1") {

@@ -10,6 +10,8 @@ use sysinfo::System;
 pub struct Traffic {
     io: u64,
     received: u64,
+    sent: u64,
+    station: crate::station::Vitals,
     files: Vec<u64>,
     watching: bool,
     chrome: Option<Vec<crate::chrome_downloads::Download>>,
@@ -91,6 +93,11 @@ pub fn sample(system: &System, watch: bool) -> Traffic {
     Traffic {
         io,
         received,
+        sent: last
+            .networks
+            .as_ref()
+            .map_or(0, |n| n.iter().map(|(_, d)| d.transmitted()).sum()),
+        station: crate::station::sample(system),
         files,
         watching,
         chrome: if watch {

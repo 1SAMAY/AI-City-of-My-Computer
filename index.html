@@ -15,7 +15,7 @@
       <header class="topbar">
         <div class="brand" aria-label="AI City of My Computer">
           <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
-          <span><strong>AI CITY</strong><small>LIVING CITY / 0.2.4</small></span>
+          <span><strong>AI CITY</strong><small>LIVING CITY / 0.3.0</small></span>
         </div>
         <div class="system-strip" aria-label="Live city status">
           <span><b id="app-count">0</b> BUILDINGS</span>
@@ -61,8 +61,13 @@
 
         <section class="rail-section settings-section" hidden>
           <p class="eyebrow">LOCAL SETTINGS</p>
+          <label><span>Weather</span><select id="weather"><option value="clear">Clear</option><option value="cloudy">Clouds</option><option value="fog">Fog</option><option value="rain">Rain</option><option value="storm">Storm · lightning</option></select></label>
           <label><span>Sky lighting</span>
-            <select id="sky"><option value="cycle">Day / night · 6 min</option><option value="night">Night</option><option value="day">Day</option></select>
+            <select id="sky"><option value="local">Local time</option><option value="cycle">Day / night · 6 min</option><option value="night">Night</option><option value="day">Day</option></select>
+          </label>
+          <label><span>Sunrise and sunset</span>
+            <input id="solar" placeholder="Latitude, longitude" aria-label="Optional latitude and longitude">
+            <small id="sun-note">Optional · defaults to 6 am / 6 pm. Coordinates stay in this session.</small>
           </label>
           <label><span>File activity</span>
             <select id="watch"><option value="off">Process I/O only</option><option value="on">Downloads + Chrome</option></select>
@@ -143,6 +148,17 @@
           <button data-step="s" aria-label="Backward">↓</button>
           <button data-step="d" aria-label="Right">→</button>
         </div>
+        <canvas id="rain" hidden></canvas>
+        <button id="tools">City tools ＋</button>
+        <section id="studio" hidden>
+          <div class="modes"><button id="drive">Drive</button><button id="drone">Drone</button><button id="systems">Hardware</button><button id="gps">GPS</button><button id="photo">Photo</button><button id="wall">Live backdrop</button></div>
+          <small>Esc to exit · Drive with WASD · Drone with WASD + E/Q</small>
+          <p id="vitals">Reading hardware…</p>
+          <label>LOCAL ASSISTANT · OFFLINE RULES<input id="ask" placeholder="Take me to Chrome" maxlength="120"></label>
+          <div class="modes"><button id="cpuQ">CPU</button><button id="ramQ">RAM</button><button id="bgQ">Background</button><button id="todayQ">Today</button></div>
+          <div id="reply" aria-live="polite">Ask about load, processes or changes, or type a question and press Enter.</div>
+        </section>
+        <canvas id="map30" width="360" height="166" title="Click to fly · Select a building for directions" hidden></canvas>
         <nav class="camera-dock">
           <button id="overview">Map</button><button id="camera-mode" aria-pressed="false">Walk</button>
           <button id="tour-mode" aria-pressed="false">Tour</button>
@@ -171,7 +187,7 @@
           <p id="subject-type" class="eyebrow"></p>
           <h2 id="subject-name"></h2>
           <span class="state-chip" id="subject-state"></span>
-          <dl id="subject-data"></dl>
+          <canvas id="spark" width="190" height="66"></canvas><dl id="subject-data"></dl>
           <button class="primary-action" id="track-subject">FOLLOW</button>
           <button class="secondary-action" id="visit-app">SHOW BUILDING</button>
         </section>
@@ -187,7 +203,7 @@
             <div><dt>CPU · RAM</dt><dd id="resources"></dd></div>
             <div><dt>Matched processes</dt><dd id="detail-processes"></dd></div>
           </dl>
-          <div class="safety-note"><strong>READ-ONLY</strong><p>AI City observes metadata and activity. It cannot modify or control this application.</p></div>
+          <button class="primary-action" id="enter">ENTER OFFICE</button> <button class="secondary-action" id="open-app">OPEN APPLICATION ↗</button><p>Opens a matching Windows Start menu shortcut when available.</p>
         </div>
       </aside>
 
@@ -203,7 +219,7 @@
     <dialog id="onboarding" aria-labelledby="onboarding-title">
       <p class="eyebrow">WELCOME TO YOUR LOCAL CITY</p>
       <h1 id="onboarding-title">AI City of My Computer</h1>
-      <p>AI City reads installed-application metadata and current process activity to build this view. It is offline, read-only, and stores its settings only on this PC.</p>
+      <p>AI City reads installed-application metadata and current process activity to build this view. It is offline, opens applications only on request, and stores its settings only on this PC.</p>
       <ul>
         <li>Use Tab to reach every control and application row.</li>
         <li>Press <kbd>/</kbd> for search, <kbd>R</kbd> to refresh, and <kbd>?</kbd> to reopen this guide.</li>
@@ -211,7 +227,7 @@
         <li>Processes without reliable identity evidence always remain Unknown.</li>
       </ul>
       <p>No cloud AI, login, telemetry, analytics, or remote database is used.</p>
-      <p><strong>Version 0.2.4</strong> · Living City · Published by Samay · unsigned build</p>
+      <p><strong>Version 0.3.0</strong> · Living City · Published by Samay · unsigned build</p>
       <button id="finish-onboarding" class="primary-action" type="button">ENTER MY CITY</button>
     </dialog>
   </body>

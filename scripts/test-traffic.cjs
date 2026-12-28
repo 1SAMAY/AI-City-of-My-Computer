@@ -1,5 +1,6 @@
 const { buildSync } = require("esbuild");
 const source = `
+import {solarLight} from "./src/city/sun";
 import assert from "node:assert/strict";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
@@ -10,6 +11,9 @@ import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Streets } from "./src/city/routes";
 import { Fleet,vehicle } from "./src/city/traffic";
 import { generateSeparatedSquareCity } from "./src/city/organizedCity";
+assert.equal(solarLight(new Date("2026-03-20T12:00:00Z"),[0,0]),1);
+assert.equal(solarLight(new Date("2026-03-20T00:00:00Z"),[0,0]),0);
+assert.equal(solarLight(new Date("2026-03-20T12:00:00Z"),[0,180]),0);
 assert.equal(vehicle(1048575),"bike");
 assert.equal(vehicle(1048576),"car");
 assert.equal(vehicle(67108864),"truck");
@@ -32,6 +36,9 @@ for(const app of apps) {
   assert.deepEqual(route.at(-1),{x:12,z:23});
 }
 fleet.reset(plan);
+fleet.clock=18;
+assert.ok(!fleet.green(true) && !fleet.green(false));
+fleet.clock=0;
 const sample={files:[],received:0,io:0,watching:true};
 const updates=apps.slice(0,3).map((a,i)=>({...a,active:true,io:[100,1048576,67108864][i]}));
 for(let i=0;i<100;i++){
@@ -43,7 +50,7 @@ for(let i=0;i<100;i++){
   fleet.tick(0.05,false);
   fleet.moving.forEach((t,j)=>assert.ok(t.mesh.position.subtract(before[j]).length()>0));
   for(let n=0;n<300 && fleet.moving.length;n++) fleet.tick(0.5,false);
-  assert.equal(scene.meshes.length,7);
+  assert.equal(scene.meshes.length,9);
   assert.equal(fleet.moving.length,0);
 }
 fleet.dispatch({...sample,files:[1000],received:40000},[{...updates[1],launchedBy:updates[0].id}],4,null);
@@ -59,6 +66,12 @@ fleet.tick(0,true);
 fleet.dispatch({...sample,flight:"Chrome completed",received:0,files:[25]},[],4,null);
 assert.equal(fleet.moving[0].kind,"plane");
 fleet.tick(15,false);
+fleet.dispatch(sample,[],3,null);
+assert.equal(fleet.moving[0].reason,"Airport delivery");
+fleet.tick(0,true);
+fleet.dispatch({...sample,sent:1000000},[],2,null);
+assert.equal(fleet.moving[0].to,"internet");
+fleet.tick(0,true);
 assert.equal(fleet.moving.length,0);
 for(const sides of [4,6,8,10,12]){
   const ring=footprint(sides);

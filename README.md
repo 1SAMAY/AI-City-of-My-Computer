@@ -1,4 +1,12 @@
-# AI City of My Computer · Living City v0.2.4 preview
+# AI City of My Computer · Living City v0.3.0 preview
+
+Open **City tools** for Drive (WASD), Drone (WASD + E/Q), Hardware, GPS, Photo or Live backdrop. Escape exits. Backdrop uses a fullscreen bottommost window while AI City runs. It does not replace the Windows wallpaper. Click the map to visit a location. The gold route approximates a path from the nearest building or system hub. Select an application and press Enter Office to visit a shared furnished room. Open Application asks Windows to open a unique same-name Start menu shortcut.
+
+Choose weather in Settings. Local time uses 6 am / 6 pm unless you provide optional decimal latitude and longitude for approximate sunrise and sunset. These coordinates stay in memory. Storm adds occasional flashes. Reduced motion disables rain and lightning.
+
+The assistant uses offline rules and current readings. Today covers observed changes in this session only, up to 120 events. Inventory is checked about every two minutes. Process graphs show up to 36 samples. The hardware district indicates CPU, RAM, highest individual GPU engine counter, fullest fixed volume, Bluetooth radio presence and Recycle Bin count. A ship represents removable storage. Hardware sensor availability varies.
+
+Incoming flights dispatch trucks. Outbound network bursts of at least 512 KiB are possible uploads. Defender and Windows servicing process activity can prompt a service vehicle. These and the occupations, employee movements and couriers are symbolic. Detection does not prove a specific file transfer, antivirus scan or update.
 
 Each sampled process is assigned a sidewalk walker by PID and process start time. Clothing, age group and appearance are decorative. They do not reflect information about people using the PC. Click a pedestrian to inspect the process, or choose a Processes row to find and follow its walker. Show building appears for a matched application. Pedestrians outside the camera range keep their simulation state without a rendered mesh. Reduced motion keeps them stationary.
 
@@ -105,7 +113,7 @@ Build-time internet access may be needed only for approved Node, Rust, Tauri, Ba
 
 Settings and layouts are stored in `%APPDATA%\com.samay.aicity\ai-city.db`. SQLite is bundled; no database service is needed. Corrupt databases are quarantined locally before clean recovery.
 
-**Backup City** and **Export Diagnostics** write user-requested files below the application data directory. Diagnostics exclude application names, publishers, versions, process names, and paths. Discovery is read-only; AI City cannot launch, uninstall, update, or modify an installed application or the registry.
+**Backup City** and **Export Diagnostics** write user-requested files below the application data directory. Diagnostics exclude application names, publishers, versions, process names, and paths. Discovery is read-only; AI City opens a matching Start menu shortcut only on explicit request.
 
 ## Architecture documents
 

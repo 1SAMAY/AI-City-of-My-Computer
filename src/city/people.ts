@@ -8,14 +8,14 @@ import type { OrganizedCityPlan } from "./organizedCity.js";
 import { Geometry, seedFor } from "./architecture.js";
 
 export interface RunningProcess {
-  pid:number; started:number; name:string; appId:string|null; cpu:number; memory:number;
+  role?:string; pid:number; started:number; name:string; appId:string|null; cpu:number; memory:number;
 }
 export const identity=(p:RunningProcess)=>p.pid+":"+p.started;
 interface Lane { x:number; z:number; axis:"x"|"z"; length:number; app?:string }
 interface Walker {
-  lane:Lane; seed:number; offset:number; direction:number; figure?:Figure;
+  role?:string; crossing?:number; lane:Lane; seed:number; offset:number; direction:number; figure?:Figure;
 }
-interface Figure {mesh:Mesh; animate:(phase:number)=>void}
+interface Figure {mesh:Mesh; animate:(phase:number,sit?:boolean)=>void}
 
 // Reserve a separate strip for each pedestrian, clear of driveways, corners and lamp posts.
 export function sidewalks(plan:OrganizedCityPlan, count:number):Lane[] {
@@ -52,7 +52,7 @@ export function sidewalks(plan:OrganizedCityPlan, count:number):Lane[] {
   return lanes;
 }
 
-function figure(scene:Scene,material:StandardMaterial,key:string,seed:number):Figure {
+export function figure(scene:Scene,material:StandardMaterial,key:string,seed:number,role=""):Figure {
   const g=new Geometry();
   const color=Color3.FromHexString;
   const skin=["#f2be92","#c87e51","#854a34","#e3a376","#ac6944","#663b2f"][seed%6];
@@ -121,18 +121,32 @@ function figure(scene:Scene,material:StandardMaterial,key:string,seed:number):Fi
       g.prism(x-s*0.043,0.754,0.116,0.038,0.058,0.043,skinTone,6);
     });
   }
+  if(role==="Courier")g.prism(0,0.88,0.38,0.48,0.4,0.4,color("#da9743"));
+  if(role==="Maintenance" || role==="Builder"){
+    g.prism(0,1.74,0,0.36,0.13,0.36,color("#ffb322"),10,0.65);
+    g.prism(0,1.73,0.04,0.37,0.035,0.43,color("#ffd525"),10);
+    g.prism(0,1.08,0,0.49,0.085,0.32,color("#fdff49"));
+  }
+  if(role==="Gamer")for(const d of [-1,1])g.prism(0.165*d,1.6,0,0.08,0.19,0.18,accent);
+  if(role==="Artist")g.prism(0,1.76,0,0.43,0.1,0.39,color("#f34362"),10,0.6);
+  if(role==="Programmer")g.prism(0.1,1.16,0.17,0.1,0.13,0.03,white);
   const mesh=g.mesh("pedestrian",scene,true);
   mesh.metadata={person:key};
   mesh.material=material;
   mesh.scaling.setAll((junior?0.72:feminine?0.92:0.97)+((seed>>>15)%10)*0.009);
   const pose=new Float32Array(g.positions);
-  return {mesh,animate(phase:number){
+  return {mesh,animate(phase:number,sit=false){
     const stride=Math.sin(phase);
     for(const part of limbs) {
-      const angle=stride*part.sign*(part.arm?-0.36:0.44);
+      const angle=sit?(part.arm?-0.78:-Math.PI/2):stride*part.sign*(part.arm?-0.36:0.44);
       const co=Math.cos(angle),si=Math.sin(angle);
       for(let i=part.from;i<part.to;i+=3){
         const y=g.positions[i+1]-part.pivot,z=g.positions[i+2];
+        if(sit && !part.arm && y< -0.41){
+          pose[i+1]=part.pivot+y+0.41;
+          pose[i+2]=0.41+z;
+          continue;
+        }
         pose[i+1]=part.pivot+y*co-z*si;
         pose[i+2]=y*si+z*co;
       }
@@ -161,6 +175,7 @@ export class Crowd {
     this.plan=plan;
     this.lanes=sidewalks(plan,0);
   }
+  signalClock=0;
   sync(rows:RunningProcess[]) {
     if(!this.plan) return;
     if(this.lanes.length<rows.length){
@@ -175,7 +190,11 @@ export class Crowd {
     }
     for(const row of [...rows].sort((a,b)=>Number(!!b.appId)-Number(!!a.appId) || a.pid-b.pid)){
       const key=identity(row);
-      if(this.walkers.has(key)) continue;
+      const existing=this.walkers.get(key);
+      if(existing){
+        if(existing.role!==row.role){existing.figure?.mesh.dispose();existing.figure=undefined;existing.role=row.role;}
+        continue;
+      }
       const seed=seedFor(key);
       let lane=row.appId?this.lanes.find(l=>l.app===row.appId && !used.has(l)):undefined;
       for(let i=0;!lane && i<this.lanes.length;i++){
@@ -184,12 +203,19 @@ export class Crowd {
       }
       if(!lane) continue;
       used.add(lane);
-      this.walkers.set(key,{lane,seed,offset:lane.length*((seed>>>8)%1000)/1000,direction:seed%2?1:-1});
+      const crossing=row.name && !row.appId && row.pid%3===0 ? this.plan.intersections.findIndex((j,i)=>j.trafficLightsEnabled && j.crosswalkEnabled && !Array.from(this.walkers.values()).some(w=>w.crossing===i)):-1;
+      this.walkers.set(key,{role:row.role,crossing:crossing>=0?crossing:undefined,lane,seed,offset:lane.length*((seed>>>8)%1000)/1000,direction:seed%2?1:-1});
     }
   }
   location(key:string){
     const w=this.walkers.get(key);
     if(!w) return;
+    if(w.crossing!==undefined && this.plan){
+      const {position,size}=this.plan.intersections[w.crossing];
+      const f=Math.min(1,Math.max(0,(this.signalClock%26-17)/8));
+      const dx=Math.floor(this.signalClock/26)%2===0?1:-1;
+      return {x:position.x+dx*(f-0.5)*(size+1.6),z:position.z+size/2-1.1,dx,dz:0};
+    }
     const {lane,offset,direction}=w;
     const horizontal=lane.axis==="x";
     return {x:lane.x+(horizontal?offset:0),z:lane.z+(horizontal?0:offset),
@@ -200,16 +226,16 @@ export class Crowd {
     const pose=this.clock-this.lastPose>1/(eco?18:30);
     if(pose) this.lastPose=this.clock;
     for(const [key,w] of this.walkers){
-      const speed=1.04+(w.seed%53)/100;
-      if(!reduced){
+      const speed=(1.04+(w.seed%53)/100)*(w.role==="Courier"?1.9:1);
+      const sit=w.crossing===undefined && w.role!=="Courier" && (this.clock+w.seed%47)%47<4;
+      if(!reduced && !sit){
         w.offset+=dt*w.direction*speed;
         if(w.offset>=w.lane.length || w.offset<=0){
           w.offset=Math.min(w.lane.length,Math.max(0,w.offset));
           w.direction*=-1;
         }
       }
-      const x=w.lane.x+(w.lane.axis==="x"?w.offset:0);
-      const z=w.lane.z+(w.lane.axis==="z"?w.offset:0);
+      const {x,z,dx,dz}=this.location(key)!;
       const dist=(x-eye.x)**2+(z-eye.z)**2+eye.y**2;
       if(dist>(eco?80:145)**2 && key!==focus){
         if(w.figure){
@@ -219,14 +245,14 @@ export class Crowd {
         continue;
       }
       if(!w.figure) {
-        w.figure=figure(this.scene,this.material,key,w.seed);
+        w.figure=figure(this.scene,this.material,key,w.seed,w.role);
         this.onCreate?.(w.figure.mesh);
       }
       const mesh=w.figure.mesh;
-      const phase=(w.offset*4.7+w.seed%31)*w.direction;
-      mesh.position.set(x,0.13+(reduced?0:Math.sin(phase)**2*0.025),z);
-      mesh.rotation.y=w.lane.axis==="x"?w.direction*Math.PI/2:w.direction===1?0:Math.PI;
-      if(pose && dist<65**2) w.figure.animate(phase);
+      const phase=w.crossing!==undefined?(this.signalClock%26>17 && this.signalClock%26<25?this.clock*9:0):(w.offset*4.7+w.seed%31)*w.direction;
+      mesh.position.set(x,0.13-(sit?0.41*mesh.scaling.y:0)+(reduced||sit?0:Math.sin(phase)**2*0.025),z);
+      mesh.rotation.y=Math.atan2(dx,dz);
+      if(pose && dist<65**2) w.figure.animate(phase,sit);
     }
   }
 }
