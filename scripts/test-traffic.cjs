@@ -3,6 +3,10 @@ const source = `
 import assert from "node:assert/strict";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
+import { Ray } from "@babylonjs/core/Culling/ray";
+import { Crowd,sidewalks,identity } from "./src/city/people";
+import { tower,footprint } from "./src/city/architecture";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Streets } from "./src/city/routes";
 import { Fleet,vehicle } from "./src/city/traffic";
 import { generateSeparatedSquareCity } from "./src/city/organizedCity";
@@ -11,6 +15,12 @@ assert.equal(vehicle(1048576),"car");
 assert.equal(vehicle(67108864),"truck");
 const engine = new NullEngine();
 const scene = new Scene(engine);
+function checkHit(mesh) {
+  mesh.computeWorldMatrix(true);
+  const center=mesh.getBoundingInfo().boundingBox.centerWorld;
+  const ray=new Ray(center.add(new Vector3(0,0,-10)),new Vector3(0,0,1));
+  assert.ok(scene.pickWithRay(ray,m=>m===mesh && m.isPickable).pickedMesh===mesh,mesh.name);
+}
 const fleet = new Fleet(scene);
 const apps=Array.from({length:94},(_,i)=>({id:"app-"+i,category:"Development",legacyIds:[]}));
 const plan=generateSeparatedSquareCity(apps);
@@ -27,10 +37,12 @@ const updates=apps.slice(0,3).map((a,i)=>({...a,active:true,io:[100,1048576,6710
 for(let i=0;i<100;i++){
   fleet.dispatch(sample,updates,3,null);
   assert.deepEqual(fleet.moving.map(t=>t.kind).sort(),["bike","car","truck"]);
+  for(const t of fleet.moving) assert.ok(t.mesh.isPickable && t.mesh.metadata.trip===t);
   const before=fleet.moving.map(t=>t.mesh.position.clone());
+  if(!i) for(const t of fleet.moving) checkHit(t.mesh);
   fleet.tick(0.05,false);
   fleet.moving.forEach((t,j)=>assert.ok(t.mesh.position.subtract(before[j]).length()>0));
-  fleet.tick(300,false);
+  for(let n=0;n<300 && fleet.moving.length;n++) fleet.tick(0.5,false);
   assert.equal(scene.meshes.length,7);
   assert.equal(fleet.moving.length,0);
 }
@@ -48,6 +60,45 @@ fleet.dispatch({...sample,flight:"Chrome completed",received:0,files:[25]},[],4,
 assert.equal(fleet.moving[0].kind,"plane");
 fleet.tick(15,false);
 assert.equal(fleet.moving.length,0);
+for(const sides of [4,6,8,10,12]){
+  const ring=footprint(sides);
+  assert.ok(Math.abs(ring[0].z-1)<1e-8 && Math.abs(ring[1].z-1)<1e-8);
+}
+const designs=new Set();
+for(const b of Object.values(plan.buildings)){
+  const {mesh,detail}=tower(scene,b.appId,b.district,b);
+  assert.equal(mesh.rotation.y,detail.rotation.y);
+  assert.ok(mesh.getVerticesData("position").every(Number.isFinite));
+  assert.ok(detail.getVerticesData("position").every(Number.isFinite));
+  designs.add(detail.getTotalVertices());
+  mesh.dispose();detail.dispose();
+}
+assert.ok(designs.size>15);
+const crowd=new Crowd(scene);
+crowd.reset(plan);
+const rows=Array.from({length:500},(_,pid)=>({pid,started:1,appId:apps[pid%94].id}));
+crowd.sync(rows);
+const positions=()=>rows.map(row=>crowd.location(identity(row)));
+const initial=positions();
+assert.ok(initial.every(Boolean));
+crowd.sync([...rows].reverse());
+assert.deepEqual(positions(),initial);
+const eye=new Vector3(initial[0].x,2,initial[0].z);
+for(let i=0;i<15;i++){
+  crowd.tick(0.1,eye,false,false,null);
+  const points=positions();
+  for(let j=0;j<points.length;j++)for(let k=0;k<j;k++)
+    assert.ok((points[j].x-points[k].x)**2+(points[j].z-points[k].z)**2>0.9);
+}
+assert.ok(scene.meshes.some(m=>m.metadata?.person===identity(rows[0]) && m.isPickable));
+checkHit(scene.meshes.find(m=>m.metadata?.person===identity(rows[0])));
+assert.notDeepEqual(positions(),initial);
+const frozen=positions();
+crowd.tick(1,eye,true,false,null);
+assert.deepEqual(positions(),frozen);
+crowd.sync([]);
+assert.ok(positions().every(p=>!p));
+console.log("Building geometry, pedestrian spacing, selection and cleanup passed");
 engine.dispose();
 console.log("Vehicle sizes, movement, reduced motion and pool limits passed");
 `;

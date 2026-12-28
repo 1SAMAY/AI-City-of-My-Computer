@@ -1,4 +1,10 @@
-# AI City of My Computer · Living City v0.2.3 preview
+# AI City of My Computer · Living City v0.2.4 preview
+
+Each sampled process is assigned a sidewalk walker by PID and process start time. Clothing, age group and appearance are decorative. They do not reflect information about people using the PC. Click a pedestrian to inspect the process, or choose a Processes row to find and follow its walker. Show building appears for a matched application. Pedestrians outside the camera range keep their simulation state without a rendered mesh. Reduced motion keeps them stationary.
+
+Click a car, bike, truck or plane for the route and activity behind the trip. Use Follow to ride along. CPU and memory correspond to the matched application at the latest sample, while I/O at dispatch is the sampled volume that triggered the trip. Multiple vehicles can share intersections. The city simulates separate walking strips and road following distances, without a full traffic physics engine.
+
+Towers now share a polygon outline between their facades, roof caps, floor bands and entrance details. A stable seed varies the architectural details. Distant trim is hidden according to the quality setting.
 
 Use Apps → Show full names to display app names on nearby rooftops, in the app list and on routes. Processes lists running executables, including background services without an app match. Search by PID or name. Only confidently matched processes link to buildings. Process readings are sampled locally and are not saved to the database or included in diagnostic exports.
 

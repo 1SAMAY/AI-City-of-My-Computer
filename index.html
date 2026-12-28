@@ -15,7 +15,7 @@
       <header class="topbar">
         <div class="brand" aria-label="AI City of My Computer">
           <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
-          <span><strong>AI CITY</strong><small>LIVING CITY / 0.2.3</small></span>
+          <span><strong>AI CITY</strong><small>LIVING CITY / 0.2.4</small></span>
         </div>
         <div class="system-strip" aria-label="Live city status">
           <span><b id="app-count">0</b> BUILDINGS</span>
@@ -31,7 +31,7 @@
         <section class="rail-section process-section" hidden>
           <p class="eyebrow" id="process-count">RUNNING PROCESSES</p>
           <input id="process-search" placeholder="Search process or PID" aria-label="Search process or PID" type="search">
-          <small>Includes background services. Linked rows open the app building.</small>
+          <small>Includes background services. Choose a process to follow its pedestrian.</small>
           <div id="process-list"></div>
         </section>
         <section class="rail-section scan-section">
@@ -167,6 +167,14 @@
           <section id="download-feed" hidden aria-label="Chrome downloads"></section>
           <div id="trips"></div>
         </div>
+        <section id="subject" hidden>
+          <p id="subject-type" class="eyebrow"></p>
+          <h2 id="subject-name"></h2>
+          <span class="state-chip" id="subject-state"></span>
+          <dl id="subject-data"></dl>
+          <button class="primary-action" id="track-subject">FOLLOW</button>
+          <button class="secondary-action" id="visit-app">SHOW BUILDING</button>
+        </section>
         <div id="details-content" hidden>
           <p class="eyebrow">BUILDING INSPECTOR</p>
           <span id="detail-state" class="state-chip">STANDBY</span>
@@ -203,7 +211,7 @@
         <li>Processes without reliable identity evidence always remain Unknown.</li>
       </ul>
       <p>No cloud AI, login, telemetry, analytics, or remote database is used.</p>
-      <p><strong>Version 0.2.3</strong> · Living City · Published by Samay · unsigned build</p>
+      <p><strong>Version 0.2.4</strong> · Living City · Published by Samay · unsigned build</p>
       <button id="finish-onboarding" class="primary-action" type="button">ENTER MY CITY</button>
     </dialog>
   </body>

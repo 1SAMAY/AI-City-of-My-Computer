@@ -1,5 +1,9 @@
+import "@babylonjs/core/Culling/ray";
+import { Crowd, type RunningProcess } from "./city/people";
+import { tower } from "./city/architecture";
 import "@babylonjs/core/Collisions/collisionCoordinator";
 import { Fleet, type Traffic, type Source, type Trip } from "./city/traffic";
+import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { Engine } from "@babylonjs/core/Engines/engine";
@@ -65,6 +69,11 @@ import { COLORS } from "./city/palette.js";
 
 export class CityRenderer {
   sky = "cycle";
+  private readonly crowd:Crowd;
+  private personFocus:string|null=null;
+  private orbitAngle:number|null=null;
+  private readonly trimPaint:StandardMaterial;
+  inspect:(target:string|Trip)=>void=()=>{};
   private readonly fleet: Fleet;
   private readonly windows = new Map<string,DynamicTexture>();
   private cycleTime = 0;
@@ -162,6 +171,14 @@ export class CityRenderer {
     this.glow = new GlowLayer("city-glow", this.scene, { blurKernelSize: 24 });
     this.glow.intensity = 0.65;
     this.fleet = new Fleet(this.scene);
+    this.crowd = new Crowd(this.scene,mesh=>{
+      this.glow.addExcludedMesh(mesh);
+      mesh.onDisposeObservable.addOnce(()=>this.glow.removeExcludedMesh(mesh));
+    });
+    this.trimPaint=new StandardMaterial("brushed metal and glazing",this.scene);
+    this.trimPaint.emissiveColor=new Color3(0.32,0.32,0.32);
+    this.trimPaint.specularColor=new Color3(0.12,0.12,0.12);
+    this.trimPaint.backFaceCulling=false;
     this.createGround(organizedPlan);
     this.organizedEnvironment = organizedPlan
       ? new OrganizedEnvironment(this.scene, organizedPlan)
@@ -170,9 +187,20 @@ export class CityRenderer {
     this.createTerminals();
     this.createLandmarks(organizedPlan);
 
+    // Remember the object under the pointer before it moves on the next frame.
+    let pressed:Trip|string|null=null;
     this.scene.onPointerObservable.add((event) => {
-      if (event.type !== PointerEventTypes.POINTERPICK) return;
-      const id = event.pickInfo?.pickedMesh?.metadata?.appId;
+      if(event.type!==PointerEventTypes.POINTERDOWN && event.type!==PointerEventTypes.POINTERTAP) return;
+      const target=event.pickInfo?.pickedMesh?.metadata;
+      if(event.type===PointerEventTypes.POINTERDOWN){
+        pressed=target?.trip ?? target?.person ?? null;
+        return;
+      }
+      if(event.type!==PointerEventTypes.POINTERTAP) return;
+      const hit=pressed ?? target?.trip ?? target?.person;
+      pressed=null;
+      if(hit){this.inspect(hit);return;}
+      const id=target?.appId;
       this.select(typeof id === "string" ? id : null);
     });
 
@@ -255,6 +283,7 @@ export class CityRenderer {
     if (!this.organizedEnvironment) throw new Error("The organized renderer is not active.");
     this.following=null;
     this.fleet.reset(plan);
+    this.crowd.reset(plan);
     if(this.organizedPlan?.roads.length!==plan.roads.length) {
       this.organizedEnvironment.dispose();
       this.organizedEnvironment=new OrganizedEnvironment(this.scene,plan);
@@ -262,6 +291,16 @@ export class CityRenderer {
       this.home=null;
     } else this.organizedEnvironment.updatePlan(plan, this.camera.position);
     this.organizedPlan = plan;
+  }
+
+  syncPeople(rows:RunningProcess[]):void {
+    this.crowd.sync(rows);
+  }
+
+  visitPerson(key:string):void{
+    this.stopTour();
+    this.personFocus=key;
+    this.orbitAngle=null;
   }
 
   updateActivity(updates: Array<{ id: string; active: boolean; cpu?: number }>): void {
@@ -416,6 +455,7 @@ export class CityRenderer {
   }
 
   stopTour(): void {
+    this.personFocus=null;
     this.following=null;
     if (!this.tourActive) return;
     this.tourActive = false;
@@ -632,67 +672,11 @@ export class CityRenderer {
   }
 
   private createBuilding(app: CityApp, layout: BuildingLayout, signature: string): Mesh {
-    const common = { height: layout.height };
-    const mesh =
-      layout.style === 1
-        ? MeshBuilder.CreateCylinder(
-            `building-${app.id}`,
-            { ...common, diameter: (layout.width + layout.depth) / 2, tessellation: 6 },
-            this.scene,
-          )
-        : layout.style === 3
-          ? MeshBuilder.CreateCylinder(
-              `building-${app.id}`,
-              {
-                ...common,
-                diameterTop: Math.min(layout.width, layout.depth) * 0.58,
-                diameterBottom: Math.max(layout.width, layout.depth),
-                tessellation: 8,
-              },
-              this.scene,
-            )
-        : MeshBuilder.CreateBox(
-            `building-${app.id}`,
-            {
-              ...common,
-              width: layout.style === 2 ? layout.width * 0.72 : layout.width,
-              depth: layout.style === 2 ? layout.depth * 1.0 : layout.depth,
-            },
-            this.scene,
-          );
-    mesh.position.set(layout.x, layout.height / 2, layout.z);
-    mesh.rotation.y = layout.rotation;
-    mesh.metadata = { appId: app.id, layoutSignature: signature };
-    mesh.checkCollisions = true;
-    const details: Mesh[] = [];
-    const roof = MeshBuilder.CreateBox(
-      `building-roof-${app.id}`,
-      { width: layout.width * 0.72, height: 0.35, depth: layout.depth * 0.72 },
-      this.scene,
-    );
-    roof.position.set(layout.x, layout.height + 0.18, layout.z);
-    roof.rotation.y = layout.rotation;
-    roof.metadata = { appId: app.id };
-    roof.material = this.material(app.category, "idle");
-    details.push(roof);
-
-    const entrance = MeshBuilder.CreateBox(
-      `building-entrance-${app.id}`,
-      { width: Math.min(1.5, layout.width * 0.5), height: 1.8, depth: 0.22 },
-      this.scene,
-    );
-    const facingX = Math.sin(layout.rotation);
-    const facingZ = Math.cos(layout.rotation);
-    entrance.position.set(
-      layout.x + facingX * (layout.depth / 2 + 0.12),
-      0.9,
-      layout.z + facingZ * (layout.depth / 2 + 0.12),
-    );
-    entrance.rotation.y = layout.rotation;
-    entrance.metadata = { appId: app.id };
-    entrance.material = this.material(app.category, "active");
-    details.push(entrance);
-    this.buildingDetails.set(app.id, details);
+    const {mesh,detail}=tower(this.scene,app.id,app.category,layout);
+    mesh.metadata={appId:app.id,layoutSignature:signature};
+    mesh.checkCollisions=true;
+    detail.material=this.trimPaint;
+    this.buildingDetails.set(app.id,[detail]);
     this.shadowGenerator?.addShadowCaster(mesh);
     return mesh;
   }
@@ -723,8 +707,8 @@ export class CityRenderer {
       const distance = building
         ? Vector3.DistanceSquared(building.position, this.camera.position)
         : Number.POSITIVE_INFINITY;
-      details[0]?.setEnabled(detail !== "low" && distance <= (detail === "high" ? 320 ** 2 : 190 ** 2));
-      details[1]?.setEnabled(detail === "high" && distance <= 130 ** 2);
+      const range=detail==="high"?360:detail==="low"?105:215;
+      details[0]?.setEnabled(distance<range**2 || id===this.selectedId);
     }
   }
 
@@ -756,6 +740,7 @@ export class CityRenderer {
     const cached = this.windows.get(key);
     if (cached) return cached;
     const texture = new DynamicTexture(key,{width:128,height:256},this.scene,true);
+    texture.wrapU=Texture.WRAP_ADDRESSMODE;
     const ctx = texture.getContext();
     ctx.fillStyle = "#091526";
     ctx.fillRect(0,0,128,256);
@@ -803,12 +788,6 @@ export class CityRenderer {
     for (const [id, mesh] of this.buildings) {
       const state = id === this.selectedId ? "selected" : this.busy.has(id) ? "busy" : this.activeIds.has(id) ? "active" : "idle";
       mesh.material = this.material(this.appCategories.get(id) ?? "Other", state);
-      const details = this.buildingDetails.get(id);
-      if (details) {
-        const category = this.appCategories.get(id) ?? "Other";
-        details[0].material = this.material(category, "idle");
-        details[1].material = this.material(category, this.activeIds.has(id) ? "active" : "idle");
-      }
       const selectedScale = state === "selected" && !this.organizedPlan ? 1.18 : 1;
       mesh.scaling.x = selectedScale;
       mesh.scaling.z = selectedScale;
@@ -820,7 +799,7 @@ export class CityRenderer {
     if (!mesh) return;
     const height = mesh.getBoundingInfo().boundingBox.extendSizeWorld.y * 2;
     const target = mesh.position.clone();
-    this.camera.position = target.add(new Vector3(11, Math.max(9, height + 5), -15));
+    this.camera.position = target.add(new Vector3(11, Math.max(8, height*0.52), -Math.max(21,height*1.32)));
     this.camera.setTarget(target);
   }
 
@@ -868,6 +847,20 @@ export class CityRenderer {
     const dt = this.lastRenderedAt ? Math.min(0.1,(now-this.lastRenderedAt)/1000) : 0;
     this.lighting(dt);
     this.fleet.tick(dt,this.reducedMotion);
+    this.crowd.tick(dt,this.camera.position,this.reducedMotion,this.quality==="eco",this.personFocus);
+    if(this.personFocus) {
+      const person=this.crowd.location(this.personFocus);
+      if(!person) this.personFocus=null;
+      else {
+        const {x,z,dx,dz}=person;
+        const targetAngle=Math.atan2(dx,dz)+0.46;
+        if(this.orbitAngle===null) this.orbitAngle=targetAngle;
+        const diff=targetAngle-this.orbitAngle;
+        this.orbitAngle+=Math.atan2(Math.sin(diff),Math.cos(diff))*(1-Math.exp(-5*dt));
+        this.camera.position.set(x+4*Math.sin(this.orbitAngle),1.55,z+4*Math.cos(this.orbitAngle));
+        this.camera.setTarget(new Vector3(x,0.96,z));
+      }
+    }
     if(this.following && !this.fleet.moving.includes(this.following)) this.following=null;
     if(this.following) {
       const p=this.following.mesh.position;
@@ -904,7 +897,7 @@ export class CityRenderer {
         step*(Math.sin(yaw)*forward+Math.cos(yaw)*right),0,
         step*(Math.cos(yaw)*forward-Math.sin(yaw)*right));
       this.camera.position.y=1.9;
-    } else this.camera.position.y=Math.max(2.2,this.camera.position.y);
+    } else if(!this.personFocus) this.camera.position.y=Math.max(2.2,this.camera.position.y);
     if (!this.reducedMotion && this.glow.isEnabled) {
       this.pulse += this.engine.getDeltaTime() / 1000;
       this.glow.intensity = this.glowBaseIntensity + Math.sin(this.pulse * 1.8) * 0.06;

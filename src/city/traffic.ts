@@ -104,7 +104,7 @@ function model(scene: Scene, kind: Kind, paint: StandardMaterial) {
 }
 
 export interface Source {id:string;active:boolean;cpu?:number;io?:number;launchedBy?:string|null}
-export interface Trip {from:string;to:string;kind:Kind;reason:string;mesh:Mesh;path:Point2[];step:number;speed:number}
+export interface Trip {bytes:number;from:string;to:string;kind:Kind;reason:string;mesh:Mesh;path:Point2[];step:number;speed:number}
 export class Fleet {
   private models: Record<Kind,Mesh>;
   readonly moving:Trip[]=[];
@@ -130,6 +130,16 @@ export class Fleet {
       if(this.moving.some(t=>t.from===from && t.to===to)) return;
       const path=kind==="plane"?[internet,downloads]:this.streets?.route(from,to);
       if(!path?.length) return;
+      if(kind!=="plane"){
+        // Leave room for the entire vehicle at both doors, including the long cargo body.
+        const inset=kind==="truck"?3.1:kind==="car"?2.1:1.25;
+        for(const i of [0,path.length-1]){
+          const door=path[i],next=path[i===0?1:i-1];
+          const ratio=Math.min(0.7,inset/Math.max(0.01,distance(door,next)));
+          path[i]={x:door.x+(next.x-door.x)*ratio,z:door.z+(next.z-door.z)*ratio};
+        }
+      }
+      if(kind!=="plane" && this.moving.some(t=>t.kind!=="plane" && distance(path[0],t.mesh.position)<6)) return;
       const priority=kind==="plane" || to!=="core" || from===selected;
       if(this.moving.length>=limit) {
         if(!priority) return;
@@ -140,10 +150,13 @@ export class Fleet {
       const mesh=this.pool[kind].pop() ?? this.models[kind].clone(kind);
       mesh.isVisible=true;
       mesh.rotation.x=0;
-      mesh.isPickable=false;
+      mesh.isPickable=true;
       mesh.position.set(path[0].x,kind==="plane"?14:0.15,path[0].z);
       mesh.rotation.y=Math.atan2(path[1].x-path[0].x,path[1].z-path[0].z);
-      this.moving.push({from,to,mesh,kind,reason,path,step:1,speed:kind==="plane"?9:kind==="truck"?14:kind==="bike"?22:18});
+      const bytes=updates.find(u=>u.id===from)?.io ?? (from==="core"?sample.files[0]:0) ?? 0;
+      const trip={from,to,mesh,kind,reason,path,step:1,bytes,speed:kind==="plane"?9:kind==="truck"?14:kind==="bike"?22:18};
+      mesh.metadata={trip};
+      this.moving.push(trip);
     };
     const size=sample.files[0] ?? 0;
     if(sample.flight) start("internet","downloads","plane",sample.flight);
@@ -162,6 +175,8 @@ export class Fleet {
 
   private finish(i:number) {
     const [t]=this.moving.splice(i,1);
+    t.mesh.metadata=null;
+    t.mesh.isPickable=false;
     t.mesh.isVisible=false;
     this.pool[t.kind].push(t.mesh);
   }
@@ -177,7 +192,20 @@ export class Fleet {
         const length=distance(pos,target);
         if(length<0.001){t.step++;continue;}
         const dx=(target.x-pos.x)/length,dz=(target.z-pos.z)/length;
-        const move=Math.min(length,remaining);
+        let move=Math.min(length,remaining);
+        // Maintain a following distance without blocking adjacent or opposing lanes.
+        if(t.kind!=="plane") {
+          const half=(v:Trip)=>v.kind==="truck"?3:v.kind==="car"?2:1.2;
+          for(const other of this.moving){
+            if(other===t || other.kind==="plane") continue;
+            const ax=other.mesh.position.x-pos.x,az=other.mesh.position.z-pos.z;
+            const gap=ax*dx+az*dz;
+            if(gap<=0 || gap>9 || Math.abs(ax*dz-az*dx)>2.18) continue;
+            const alignment=Math.cos(other.mesh.rotation.y)*dz+Math.sin(other.mesh.rotation.y)*dx;
+            if(alignment>0.88) move=Math.min(move,Math.max(0,gap-half(other)-half(t)-0.6));
+          }
+        }
+        if(move<0.00001) break;
         t.mesh.rotation.y=Math.atan2(dx,dz);
         pos.x+=dx*move;
         pos.z+=dz*move;

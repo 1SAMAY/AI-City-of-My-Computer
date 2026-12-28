@@ -1,3 +1,4 @@
+import { identity, type RunningProcess } from "./city/people";
 import type { Traffic, Trip, ChromeDownload } from "./city/traffic";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -51,7 +52,7 @@ interface InventoryResult {
   scannedAt: number;
 }
 
-interface RunningProcess { pid:number; name:string; appId:string|null; cpu:number; memory:number }
+
 let processes:RunningProcess[]=[];
 function renderProcesses() {
   const list=required("process-list");
@@ -63,7 +64,8 @@ function renderProcesses() {
     const linked=apps.find(a=>a.id===p.appId);
     const name=settings.privacy==="full" ? p.name || "System process" : "Process "+p.pid;
     if(![name,String(p.pid),linked?privacyName(linked):""].join(" ").toLowerCase().includes(query)) continue;
-    const row=document.createElement(linked?"button":"div");
+    const row=document.createElement("button");
+    row.onclick=()=>openSubject(identity(p),true);
     row.className="process-row";
     const title=document.createElement("strong"),meta=document.createElement("small");
     title.textContent=name;
@@ -73,7 +75,7 @@ function renderProcesses() {
       const badge=document.createElement("small");
       badge.textContent="↗ "+privacyName(linked);
       row.append(badge);
-      row.onclick=()=>city.select(linked.id,true);
+
     }
     rows.append(row);
     visible++;
@@ -400,11 +402,84 @@ function renderAppList(): void {
     filtered.length > 160 ? `Showing 160 of ${filtered.length}` : `${filtered.length} visible`;
 }
 
+let subject:string|Trip|null=null;
+let trackSubject:(target:string|Trip)=>void=()=>{};
+
+function openSubject(target:string|Trip,follow=false){
+  city.select(null);
+  subject=target;
+  if(follow) trackSubject(target);
+  renderDetails();
+  required("details-panel").scrollTop=0;
+}
+
+function routeName(id:string){
+  const app=apps.find(a=>a.id===id);
+  return app ? privacyName(app) : id==="core"?"System core":id==="downloads"?"Downloads":id==="internet"?"Internet":"App unavailable";
+}
+
+function renderSubject(target:string|Trip){
+  const data=required("subject-data");
+  data.replaceChildren();
+  function field(name:string,value:string){
+    const pair=document.createElement("div"),dt=document.createElement("dt"),dd=document.createElement("dd");
+    dt.textContent=name;
+    dd.textContent=value;
+    pair.append(dt,dd);
+    data.append(pair);
+  }
+  let live=false,appId:string|undefined;
+  const name=required("subject-name"),state=required("subject-state"),title=required("subject-type");
+  if(typeof target==="string"){
+    const p=processes.find(row=>identity(row)===target);
+    title.textContent="PEDESTRIAN · PROCESS";
+    name.textContent=p && settings.privacy==="full" ? p.name || "System process" : "Process "+target.split(":")[0];
+    live=!!p;
+    state.textContent=p?"RUNNING":monitoringFailed?"UNAVAILABLE":"ENDED";
+    if(p){
+      appId=p.appId??undefined;
+      field("Process ID",String(p.pid));
+      field("Application",appId?routeName(appId):"No app match");
+      field("CPU",p.cpu.toFixed(2)+"%");
+      field("Memory",Math.round(p.memory/1048576)+" MiB");
+      field("Started",p.started?new Date(p.started*1000).toLocaleString():"Unavailable");
+    }
+  } else {
+    const t=target;
+    live=t.mesh.metadata?.trip===t;
+    title.textContent="TRAFFIC · "+t.kind.toUpperCase();
+    name.textContent=t.reason;
+    state.textContent=live?"IN TRANSIT":"TRIP ENDED";
+    appId=apps.find(a=>a.id===t.from || a.id===t.to)?.id;
+    field("From",routeName(t.from));
+    field("To",routeName(t.to));
+    const app=apps.find(a=>a.id===appId);
+    if(app){
+      field("Matched processes",String(app.matchedProcessCount));
+      field("Current CPU",(app.cpu??0).toFixed(2)+"%");
+      field("Current memory",Math.round((app.memory??0)/1048576)+" MiB");
+    }
+    if(t.bytes>0 && (t.reason==="Process I/O" || t.reason==="File growth"))
+      field(t.reason==="Process I/O"?"I/O at dispatch":"File size",t.bytes.toLocaleString()+" B");
+    field("Route",t.reason==="Process launch"?"Parent → child application":"Activity visualization");
+  }
+  state.classList.toggle("live",live);
+  const track=required<HTMLButtonElement>("track-subject");
+  track.hidden=!live;
+  track.textContent=typeof target==="string"?"FOLLOW PERSON":"FOLLOW "+target.kind.toUpperCase();
+  track.onclick=()=>trackSubject(target);
+  const visit=required<HTMLButtonElement>("visit-app");
+  visit.hidden=!appId;
+  visit.onclick=()=>{if(appId)city.select(appId,true);};
+}
+
 function renderDetails(): void {
   const panel = required("details-panel");
   const app = apps.find((item) => item.id === selectedId);
-  panel.classList.toggle("empty", !app);
-  required("details-empty").toggleAttribute("hidden", Boolean(app));
+  panel.classList.toggle("empty", !app && !subject);
+  required("subject").hidden=!subject;
+  if(subject) renderSubject(subject);
+  required("details-empty").toggleAttribute("hidden", Boolean(app || subject));
   required("details-content").toggleAttribute("hidden", !app);
   if (!app) return;
 
@@ -448,7 +523,7 @@ async function writeLocalExport(kind: "backup" | "diagnostics"): Promise<ExportR
     : {
         schemaVersion: 1,
         product: "AI City of My Computer",
-        version: "0.2.3",
+        version: "0.2.4",
         createdAt: new Date().toISOString(),
         platform: "Windows x64",
         inventory: {
@@ -689,6 +764,7 @@ async function refreshActivity(): Promise<void> {
   try {
     const watch = required<HTMLSelectElement>("watch").value === "on";
     const result = await invoke<ActivityResult>("sample_activity", { watch });
+    city.syncPeople(result.processes);
     processes=result.processes.sort((a,b)=>b.cpu-a.cpu || b.memory-a.memory);
     renderProcesses();
     const t = result.traffic;
@@ -711,6 +787,7 @@ async function refreshActivity(): Promise<void> {
     unknownProcessCount = null;
     monitoringFailed = true;
     processes=[];
+    city.syncPeople([]);
     renderProcesses();
     required("trips").replaceChildren();
     required("traffic").textContent = "Activity unavailable";
@@ -850,7 +927,13 @@ function bindControls(): void {
   };
   cameraButton.addEventListener("click", () => setCameraMode(cameraMode === "walk" ? "fly" : "walk"));
   setCameraMode("fly");
-  followRoute=t=>{setCameraMode("fly");city.follow(t);};
+  city.inspect=target=>openSubject(target);
+  trackSubject=target=>{
+    setCameraMode("fly");
+    if(typeof target==="string")city.visitPerson(target);
+    else if(target.mesh.metadata?.trip===target)city.follow(target);
+  };
+  followRoute=t=>openSubject(t,true);
   required("airport").onclick=()=>{setCameraMode("fly");city.follow(null);};
   required("home").onclick=()=>setCameraMode("fly");
   const watch=required<HTMLSelectElement>("watch");
@@ -917,6 +1000,7 @@ async function start(): Promise<void> {
   city = new CityRenderer(
     canvas,
     (id) => {
+      subject=null;
       selectedId = id;
       renderAppList();
       renderDetails();

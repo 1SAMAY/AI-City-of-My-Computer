@@ -77,6 +77,7 @@ pub struct ActivityUpdate {
 #[serde(rename_all = "camelCase")]
 struct RunningProcess {
     pid: u32,
+    started: u64,
     name: String,
     app_id: Option<String>,
     cpu: f32,
@@ -193,6 +194,7 @@ pub fn sample_activity(apps: &[AppRecord], watch: bool) -> ActivityResult {
         .iter()
         .map(|(&pid, process)| RunningProcess {
             pid: pid.as_u32(),
+            started: process.start_time(),
             name: process.name().to_string_lossy().into_owned(),
             app_id: owners.get(&pid).map(|&i| apps[i].info.id.clone()),
             cpu: (process.cpu_usage() / cores).clamp(0.0, 100.0),

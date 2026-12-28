@@ -934,3 +934,25 @@ button.process-row small:last-child{color:#78eadb}
 #download-feed button:enabled:hover{background:#24506a}
 #flight-notice{position:absolute;top:100px;left:50%;transform:translateX(-50%);z-index:5;background:#74f3d5;color:#081f2b;border:0;border-radius:12px;font-weight:600;padding:12px;cursor:pointer;white-space:nowrap}
 
+
+#subject {padding-top:10px;overflow-wrap:anywhere}
+#subject .eyebrow{padding-right:20px;line-height:1.6}
+#subject-name{margin-top:14px;font-size:clamp(16px,1.3vw,23px)}
+#subject-data{margin-top:14px}
+#subject-data div{padding:9px 0}
+#subject-data dt{color:#90aeca}
+#subject-data dd{font-size:13px}
+#subject button{margin-top:12px;min-height:36px;width:100%}
+button.process-row small:nth-child(2){color:#9fb4c9}
+@media (max-width:1150px){
+  :root{--left-rail:218px;--right-rail:216px}
+  .topbar{grid-template-columns:var(--left-rail) 1fr auto}
+  .details-panel{padding:13px}
+  .camera-dock button{padding:8px 9px}
+}
+@media (max-height:730px){
+  #subject-data div{padding:7px 0}
+  #subject .state-chip{margin-top:5px}
+  #subject button{margin-top:7px}
+}
+
