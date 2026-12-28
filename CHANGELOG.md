@@ -2,6 +2,26 @@
 
 All notable project changes are recorded here.
 
+## [0.3.2] — Living City preview
+
+- Refined faces, hairstyles, hands, clothing, footwear and joint movement.
+- Fixed accumulating pose offsets and added a repeated-animation regression test.
+
+## [0.3.1]
+
+- Added detailed close-up pedestrians, contact shadows and a closer follow camera.
+
+## [0.3.0]
+
+- Added hardware landmarks, weather, local solar lighting, signal phases and crossings.
+- Added driving, drone exploration, GPS, office interiors, a local assistant and process graphs.
+
+## [0.2.0–0.2.4]
+
+- Introduced individual city blocks, live resource lighting, vehicle routes and process pedestrians.
+- Added optional Chrome completion tracking, flight replay and interactive inspectors.
+- Updated street navigation, building geometry and camera controls.
+
 ## [0.1.2] - 2026-07-21
 
 ### Added

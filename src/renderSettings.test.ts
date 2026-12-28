@@ -26,6 +26,11 @@ check(limiter.shouldRender(1000, 60), "first capped frame must render");
 check(!limiter.shouldRender(1005, 60), "early capped frame must be skipped");
 check(limiter.shouldRender(1017, 60), "due capped frame must render");
 
+limiter.reset();
+check(limiter.shouldRender(1000, 144), "144 Hz starts immediately");
+check(limiter.shouldRender(1006.9, 144), "slightly early frame should render");
+check(!limiter.shouldRender(1007.1, 144), "early frame must consume the interval");
+
 const governor = new AdaptiveRenderScaleGovernor();
 for (let index = 0; index < 7; index += 1) check(governor.sample(40) === null, "brief pressure must not adapt");
 check(governor.sample(40) === 1, "sustained pressure must reduce scale once");

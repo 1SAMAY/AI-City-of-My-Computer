@@ -186,30 +186,22 @@ function makeRoad(roadId: string, type: RoadType, first: Point2, second: Point2)
   };
 }
 
-function districtCoordinates(spec: DistrictSpec): { xs: number[]; zs: number[] } {
-  const xStep = city.blockWidth + city.secondaryRoadWidth;
-  const zStep = city.blockDepth + city.secondaryRoadWidth;
-  return {
-    xs: Array.from(
-      { length: city.blockColumns + 1 },
-      (_, index) => spec.center.x + (index - city.blockColumns / 2) * xStep,
-    ),
-    zs: Array.from(
-      { length: city.blockRows + 1 },
-      (_, index) => spec.center.z + (index - city.blockRows / 2) * zStep,
-    ),
-  };
-}
-
 function buildRoadsAndBlocks(
+  count: number,
   engineVersion: OrganizedLayoutEngineVersion,
 ): { roads: RoadSegment[]; blocks: CityBlock[]; plots: BuildingPlot[] } {
   const roads: RoadSegment[] = [];
   const blocks: CityBlock[] = [];
   const plots: BuildingPlot[] = [];
   const separated = engineVersion === "separated-square-plots-v1";
-  const plotWidth = separated ? city.separatedPlotSize : city.plotWidth;
-  const plotDepth = separated ? city.separatedPlotSize : city.plotDepth;
+  // Even rows maintain a continuous east-west access road at each district centre.
+  const [columns,rows] = separated
+    ? [[5,4],[7,6],[10,8],[13,10],[16,10]].find(([x,z])=>x*z*8-2 >= count) ?? [16,10]
+    : [city.blockColumns,city.blockRows];
+  const xStep = 250 / columns, zStep = 168 / rows;
+  const size = Math.min(22, Math.floor((Math.min(xStep-8,zStep-10)-0.02)*10)/10);
+  const plotWidth = separated ? size : city.plotWidth;
+  const plotDepth = separated ? size : city.plotDepth;
 
   for (const [mainIndex, x] of MAIN_ROAD_X.entries()) {
     for (let index = 0; index < MAIN_ROAD_Z_NODES.length - 1; index += 1) {
@@ -236,7 +228,8 @@ function buildRoadsAndBlocks(
 
   for (const district of ORGANIZED_DISTRICTS) {
     const districtSlug = slug(district.id);
-    const { xs, zs } = districtCoordinates(district);
+    const xs = Array.from({length:columns+1},(_,i)=>district.center.x+(i-columns/2)*xStep);
+    const zs = Array.from({length:rows+1},(_,i)=>district.center.z+(i-rows/2)*zStep);
 
     for (let xIndex = 0; xIndex < xs.length; xIndex += 1) {
       const edge = xIndex === 0 || xIndex === xs.length - 1;
@@ -280,8 +273,8 @@ function buildRoadsAndBlocks(
       ),
     );
 
-    for (let row = 0; row < city.blockRows; row += 1) {
-      for (let column = 0; column < city.blockColumns; column += 1) {
+    for (let row = 0; row < rows; row += 1) {
+      for (let column = 0; column < columns; column += 1) {
         const blockId = `block-${districtSlug}-${column}-${row}`;
         const block: CityBlock = {
           blockId,
@@ -293,8 +286,8 @@ function buildRoadsAndBlocks(
             z: rounded((zs[row] + zs[row + 1]) / 2),
           },
           rotation: 0,
-          width: city.blockWidth,
-          depth: city.blockDepth,
+          width: xStep-8,
+          depth: zStep-8,
           roadIds: [
             `road-${districtSlug}-v-${column}-${row}`,
             `road-${districtSlug}-v-${column + 1}-${row}`,
@@ -334,13 +327,13 @@ function buildRoadsAndBlocks(
           continue;
         }
 
-        for (let plotRow = 0; plotRow < city.plotRows; plotRow += 1) {
-          for (let plotColumn = 0; plotColumn < city.plotColumns; plotColumn += 1) {
+        for (let plotRow = 0; plotRow < (separated ? 1 : city.plotRows); plotRow += 1) {
+          for (let plotColumn = 0; plotColumn < (separated ? 1 : city.plotColumns); plotColumn += 1) {
             const plotId = `plot-${districtSlug}-${column}-${row}-${plotColumn}-${plotRow}`;
             const facing: RoadFacingDirection = plotRow === 0 ? "north" : "south";
-            const xOffset = (plotColumn - (city.plotColumns - 1) / 2)
+            const xOffset = separated ? 0 : (plotColumn - (city.plotColumns - 1) / 2)
               * (plotWidth + city.buildingSpacing);
-            const zOffset = (plotRow - (city.plotRows - 1) / 2)
+            const zOffset = separated ? 0 : (plotRow - (city.plotRows - 1) / 2)
               * (plotDepth + city.buildingSpacing);
             const position = {
               x: rounded(block.position.x + xOffset),
@@ -484,6 +477,7 @@ function reconcileBuildings(
     if (previousBuilding && !activePlots.has(previousBuilding.plotId)) {
       const plot = plotById.get(previousBuilding.plotId)!;
       buildings[app.id] = previous?.layoutEngineVersion === engineVersion
+        && previousBuilding.x === plot.position.x && previousBuilding.z === plot.position.z
         && buildingFitsPlot(previousBuilding, plot)
         ? {
             ...previousBuilding,
@@ -501,7 +495,9 @@ function reconcileBuildings(
       : "Other";
     const candidates = applicationPlots.filter((plot) => plot.districtId === district);
     const plot = candidates.find((candidate) => !reservedPlots.has(candidate.plotId) && !activePlots.has(candidate.plotId))
-      ?? candidates.find((candidate) => !activePlots.has(candidate.plotId));
+      ?? candidates.find((candidate) => !activePlots.has(candidate.plotId))
+      ?? applicationPlots.find(p=>!activePlots.has(p.plotId) && !reservedPlots.has(p.plotId))
+      ?? applicationPlots.find(p=>!activePlots.has(p.plotId));
     if (!plot) throw new Error(`No organized building plot remains in ${district}`);
     buildings[app.id] = placementFor(app, plot);
     activePlots.add(plot.plotId);
@@ -620,7 +616,7 @@ function generateCity(
   if (new Set(apps.map((app) => app.id)).size !== apps.length) {
     throw new Error("Duplicate application identity in organized city input");
   }
-  const { roads, blocks, plots } = buildRoadsAndBlocks(engineVersion);
+  const { roads, blocks, plots } = buildRoadsAndBlocks(apps.length,engineVersion);
   const intersections = connectRoads(roads);
   const buildings = reconcileBuildings(apps, plots, engineVersion, previous);
   const activeEntrances = Object.values(buildings)

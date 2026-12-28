@@ -1,3 +1,14 @@
+import { solarLight } from "./city/sun";
+import { Campus } from './city/campus';
+import { model } from './city/traffic';
+import { figure } from './city/people';
+import "@babylonjs/core/Culling/ray";
+import { Crowd, type RunningProcess } from "./city/people";
+import { tower } from "./city/architecture";
+import "@babylonjs/core/Collisions/collisionCoordinator";
+import { Fleet, type Traffic, type Source, type Trip } from "./city/traffic";
+import { Texture } from "@babylonjs/core/Materials/Textures/texture";
+import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { Engine } from "@babylonjs/core/Engines/engine";
 import { PointerEventTypes } from "@babylonjs/core/Events/pointerEvents";
@@ -8,7 +19,7 @@ import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
 import "@babylonjs/core/Lights/Shadows/shadowGeneratorSceneComponent";
 import { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGenerator";
 import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
-import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Vector3, Matrix } from "@babylonjs/core/Maths/math.vector";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { MeshBuilder } from "@babylonjs/core/Meshes/meshBuilder";
@@ -58,18 +69,83 @@ export interface CityRenderStats {
   quality: QualityMode;
 }
 
-const COLORS: Record<string, Color3> = {
-  Gaming: Color3.FromHexString("#ff2bd6"),
-  Development: Color3.FromHexString("#12d9ff"),
-  Creative: Color3.FromHexString("#9d5cff"),
-  Media: Color3.FromHexString("#ff6f61"),
-  Communication: Color3.FromHexString("#47f4a4"),
-  Productivity: Color3.FromHexString("#ffd166"),
-  Utilities: Color3.FromHexString("#79a7ff"),
-  Other: Color3.FromHexString("#8a9aaa"),
-};
+import { COLORS } from "./city/palette.js";
 
 export class CityRenderer {
+  sky = "local";
+  weather="clear";
+  coordinates?:[number,number];
+  hardware(){
+    this.camera.position.set(4,79,-145);
+    this.camera.setTarget(new Vector3(0,5,-25));
+  }
+  private campus:Campus;
+  private car:Mesh;
+  private speed=0;
+  private indoor=false;
+  private transitions=new Map<string,{actor:ReturnType<typeof figure>;t:number;exit:boolean;build:boolean;remove:boolean;body:Mesh}>();
+  private sampled=false;
+  private flight?:{start:Vector3;end:Vector3;target:Vector3;t:number};
+  private crew:ReturnType<typeof figure>[]=[];
+  get plan(){return this.organizedPlan}
+  directions(id:string){return this.organizedPlan?this.fleet.directions(this.car.isVisible?this.car.position:this.eye,id,this.organizedPlan):[]}
+  get eye(){return this.camera.position}
+  get driving(){return this.car.isVisible}
+  enter(){
+    this.indoor=true;
+    this.camera.position.set(0,2301.9,-6);
+    this.camera.setTarget(new Vector3(0,2301.4,2));
+  }
+  drive(){
+    this.speed=0;
+    this.car.position.set(1.4,0.15,-70);
+    this.car.rotation.y=0;
+    this.car.isVisible=true;
+    this.canvas.focus();
+  }
+  visit(x:number,z:number){
+    this.camera.position.set(x+12,25,z-34);
+    this.camera.setTarget(new Vector3(x,5,z));
+  }
+  private change(id:string,body:Mesh,exit:boolean,build=false){
+    const old=this.transitions.get(id);
+    if(this.reducedMotion || old?.build || this.transitions.size>=20)return;
+    old?.actor.mesh.dispose();
+    const actor=figure(this.scene,this.trimPaint,id,1729+id.length,build?"Builder":"Employee");
+    actor.mesh.metadata={appId:id};
+    if(build && !exit)body.scaling.y=0.01;
+    this.transitions.set(id,{actor,body,exit,build,remove:exit&&build,t:0});
+  }
+  private animateChanges(dt:number){
+    for(const [id,event] of this.transitions){
+      const {body,actor,build,exit,remove}=event;
+      event.t+=dt;
+      const f=this.reducedMotion?1:Math.min(1,event.t/(build?6:3));
+      const {x,z}=body.position;
+      const a=body.rotation.y;
+      const extent=body.getBoundingInfo().boundingBox.extendSize;
+      const r=extent.z+0.42+(build?2:5*(exit?f:1-f));
+      actor.mesh.position.set(x+r*Math.sin(a),0.13,z+r*Math.cos(a));
+      actor.mesh.rotation.y=a+(exit?0:Math.PI);
+      actor.animate(event.t*7);
+      if(build){
+        body.scaling.y=Math.max(0.01,remove?1-f:f);
+        body.position.y=extent.y*body.scaling.y;
+        for(const m of this.buildingDetails.get(id)??[])m.scaling.y=body.scaling.y;
+      }
+      if(f>=1){actor.mesh.dispose();if(remove)body.dispose();this.transitions.delete(id);}
+    }
+  }
+  private readonly crowd:Crowd;
+  private personFocus:string|null=null;
+  private orbitAngle:number|null=null;
+  private readonly trimPaint:StandardMaterial;
+  inspect:(target:string|Trip)=>void=()=>{};
+  private readonly fleet: Fleet;
+  private readonly windows = new Map<string,DynamicTexture>();
+  private cycleTime = 0;
+  private home: Vector3 | null = null;
+  private lastSky = -1;
   private readonly engine: Engine;
   private readonly scene: Scene;
   private readonly camera: FreeCamera;
@@ -80,14 +156,16 @@ export class CityRenderer {
   private shadowGenerator: ShadowGenerator | null = null;
   private readonly buildings = new Map<string, Mesh>();
   private readonly appCategories = new Map<string, string>();
+  private readonly busy = new Set<string>();
   private readonly activeIds = new Set<string>();
   private readonly materials = new Map<string, StandardMaterial>();
   private readonly buildingDetails = new Map<string, Mesh[]>();
-  private readonly organizedEnvironment: OrganizedEnvironment | null;
+  private organizedEnvironment: OrganizedEnvironment | null;
   private organizedPlan: OrganizedCityPlan | null;
   private selectedId: string | null = null;
   private paused = false;
   private reducedMotion = false;
+  private walkKeys=new Map<string,{held:boolean;until:number}>();
   private cameraMode: CameraMode = "fly";
   private tourActive = false;
   private tourStartedAt = 0;
@@ -142,6 +220,7 @@ export class CityRenderer {
     this.camera.maxZ = organizedPlan ? 1800 : 700;
     this.camera.fov = organizedPlan ? 0.95 : this.camera.fov;
     this.camera.ellipsoid = new Vector3(0.45, 0.9, 0.45);
+    this.camera.keysUpward.push(69);this.camera.keysDownward.push(81);
     this.camera.keysUp.push(87);
     this.camera.keysDown.push(83);
     this.camera.keysLeft.push(65);
@@ -159,22 +238,73 @@ export class CityRenderer {
 
     this.glow = new GlowLayer("city-glow", this.scene, { blurKernelSize: 24 });
     this.glow.intensity = 0.65;
+    this.fleet = new Fleet(this.scene);
+    this.crowd = new Crowd(this.scene,mesh=>{
+      this.glow.addExcludedMesh(mesh);
+      mesh.onDisposeObservable.addOnce(()=>this.glow.removeExcludedMesh(mesh));
+    });
+    this.trimPaint=new StandardMaterial("brushed metal and glazing",this.scene);
+    this.trimPaint.emissiveColor=new Color3(0.32,0.32,0.32);
+    this.trimPaint.specularColor=new Color3(0.12,0.12,0.12);
+    this.trimPaint.backFaceCulling=false;
+    this.car=model(this.scene,"car",this.trimPaint);
+    this.campus=new Campus(this.scene);
+    for(const m of this.scene.meshes)if(m instanceof Mesh && m.material?.name==="civic")this.glow.addExcludedMesh(m);
     this.createGround(organizedPlan);
     this.organizedEnvironment = organizedPlan
       ? new OrganizedEnvironment(this.scene, organizedPlan)
       : null;
     this.createCore(organizedPlan);
+    this.createTerminals();
+    for(const [i,text] of ["POWER","RAM","GPU","DISK","RADIO","RECYCLE"].entries()){
+      const sign=MeshBuilder.CreatePlane(text,{width:21,height:5},this.scene);
+      sign.position.set(-75+i*30,26,-27);sign.billboardMode=Mesh.BILLBOARDMODE_ALL;
+      const mat=new StandardMaterial(text,this.scene);
+      const tex=new DynamicTexture(text,{width:512,height:128},this.scene,false);
+      tex.drawText(text,null,88,"bold 80px Arial","#8bffeb","#0c2138",true);
+      mat.emissiveTexture=tex;mat.disableLighting=true;sign.material=mat;sign.isPickable=false;
+    }
     this.createLandmarks(organizedPlan);
 
+    // Remember the object under the pointer before it moves on the next frame.
+    let pressed:Trip|string|null=null;
     this.scene.onPointerObservable.add((event) => {
-      if (event.type !== PointerEventTypes.POINTERPICK) return;
-      const id = event.pickInfo?.pickedMesh?.metadata?.appId;
+      if(event.type!==PointerEventTypes.POINTERDOWN && event.type!==PointerEventTypes.POINTERTAP) return;
+      const target=event.pickInfo?.pickedMesh?.metadata;
+      if(event.type===PointerEventTypes.POINTERDOWN){
+        pressed=target?.trip ?? target?.person ?? null;
+        return;
+      }
+      if(event.type!==PointerEventTypes.POINTERTAP) return;
+      const hit=pressed ?? target?.trip ?? target?.person;
+      pressed=null;
+      if(hit){this.inspect(hit);return;}
+      const id=target?.appId;
       this.select(typeof id === "string" ? id : null);
     });
 
     canvas.addEventListener("pointerdown", () => this.stopTour());
     canvas.addEventListener("wheel", () => this.stopTour());
     window.addEventListener("keydown", () => this.stopTour());
+    // Short taps can start and finish between two WebView animation frames.
+    const movement:Record<string,string>={KeyW:"w",KeyA:"a",KeyS:"s",KeyD:"d",
+      ArrowUp:"w",ArrowDown:"s",ArrowLeft:"a",ArrowRight:"d"};
+    const walkKey=(e:KeyboardEvent)=>movement[e.code] || movement[e.key] ||
+      ({w:"w",s:"s",a:"a",d:"d"} as Record<string,string>)[e.key.toLowerCase()];
+    window.addEventListener("keydown",e=>{
+      const key=walkKey(e);
+      if(!key || (this.cameraMode!=="walk" && !this.driving) || e.ctrlKey || e.altKey || e.metaKey ||
+        (e.target instanceof HTMLElement && e.target.matches("input,select,textarea,[contenteditable]"))) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if(!e.repeat) this.walkKeys.set(key,{held:true,until:performance.now()+130});
+    },true);
+    window.addEventListener("keyup",e=>{
+      const entry=this.walkKeys.get(walkKey(e));
+      if(entry) entry.held=false;
+    },true);
+    window.addEventListener("blur",()=>this.walkKeys.clear());
+    canvas.addEventListener("blur",()=>this.walkKeys.clear());
 
     window.addEventListener("resize", () => this.applyRenderScale());
     this.engine.runRenderLoop(this.renderFrame);
@@ -182,14 +312,19 @@ export class CityRenderer {
 
   setApps(apps: CityApp[], layout: Record<string, BuildingLayout>): void {
     const incoming = new Set(apps.map((app) => app.id));
-    for (const [id] of this.buildings) {
+    const populated=this.buildings.size>0;
+    for (const [id,previous] of this.buildings) {
       if (incoming.has(id)) continue;
+      if(!this.reducedMotion && this.transitions.size<20 && !this.transitions.has(id)){
+        const ghost=previous.clone("demolition");ghost.isPickable=false;
+        this.change(id,ghost,true,true);
+      }
       this.disposeBuilding(id);
       this.appCategories.delete(id);
       this.activeIds.delete(id);
       if (this.selectedId === id) this.select(null);
     }
-    this.activeIds.clear();
+    if(!populated)this.activeIds.clear();
 
     for (const app of apps) {
       const position = layout[app.id];
@@ -211,9 +346,19 @@ export class CityRenderer {
           mesh = this.createFallbackBuilding(app, position, signature);
         }
         this.buildings.set(app.id, mesh);
+        if(populated && !existing)this.change(app.id,mesh,false,true);
       }
       this.appCategories.set(app.id, app.category);
       if (app.active) this.activeIds.add(app.id);
+    }
+    if (!this.home && this.organizedPlan && apps.length) {
+      const occupied=this.organizedPlan.blocks.filter(b=>b.plotIds.some(id=>
+        this.organizedPlan!.plots.find(p=>p.plotId===id)?.occupied));
+      const block=occupied.sort((a,b)=>Math.hypot(a.position.x,a.position.z)-Math.hypot(b.position.x,b.position.z))[0];
+      if (block) {
+        this.home = new Vector3(block.position.x,9,block.position.z);
+        if (!this.tourActive && this.cameraMode === "fly") this.setCameraMode("fly");
+      }
     }
     this.updateBuildingDetail();
     this.updateMaterials();
@@ -221,15 +366,38 @@ export class CityRenderer {
 
   setOrganizedPlan(plan: OrganizedCityPlan): void {
     if (!this.organizedEnvironment) throw new Error("The organized renderer is not active.");
-    this.organizedEnvironment.updatePlan(plan, this.camera.position);
+    this.following=null;
+    this.fleet.reset(plan);
+    this.crowd.reset(plan);
+    if(this.organizedPlan?.roads.length!==plan.roads.length) {
+      this.organizedEnvironment.dispose();
+      this.organizedEnvironment=new OrganizedEnvironment(this.scene,plan);
+      this.organizedEnvironment.setQuality(this.quality,this.camera.position);
+      this.home=null;
+    } else this.organizedEnvironment.updatePlan(plan, this.camera.position);
     this.organizedPlan = plan;
   }
 
-  updateActivity(updates: Array<{ id: string; active: boolean }>): void {
+  syncPeople(rows:RunningProcess[]):void {
+    this.crowd.sync(rows);
+  }
+
+  visitPerson(key:string):void{
+    this.stopTour();
+    this.personFocus=key;
+    this.orbitAngle=null;
+  }
+
+  updateActivity(updates: Array<{ id: string; active: boolean; cpu?: number }>): void {
+    this.busy.clear();
     for (const update of updates) {
+      const body=this.buildings.get(update.id);
+      if(this.sampled && body && this.activeIds.has(update.id)!==update.active)this.change(update.id,body,!update.active);
+      if (update.active && (update.cpu ?? 0) >= 5) this.busy.add(update.id);
       if (update.active) this.activeIds.add(update.id);
       else this.activeIds.delete(update.id);
     }
+    this.sampled=true;
     this.updateMaterials();
   }
 
@@ -238,6 +406,7 @@ export class CityRenderer {
     if (id && !this.buildings.has(id)) id = null;
     this.selectedId = id;
     this.updateMaterials();
+    if(id && focus && this.driving)this.car.isVisible=false;
     if (id && focus && this.cameraMode === "fly") this.focus(id);
     this.onSelect(id);
   }
@@ -250,10 +419,63 @@ export class CityRenderer {
     this.glow.blurKernelSize = profile.glowKernel;
     this.glowBaseIntensity = profile.glowIntensity;
     this.glow.intensity = profile.glowIntensity;
-    this.scene.fogDensity = profile.fogDensity;
+    this.scene.fogDensity = Math.min(0.00065, profile.fogDensity);
     this.organizedEnvironment?.setQuality(mode, this.camera.position);
     this.updateBuildingDetail();
     this.configureShadows(mode);
+  }
+
+  overview(): void {
+    this.stopTour();
+    const bounds = this.organizedPlan?.bounds;
+    const aspect = this.engine.getRenderWidth()/Math.max(1,this.engine.getRenderHeight());
+    const altitude = Math.max(bounds?.halfDepth ?? 250,(bounds?.halfWidth ?? 600)/aspect) / Math.tan(this.camera.fov/2);
+    this.camera.position.set(0,altitude*1.08,-0.1);
+    this.camera.setTarget(Vector3.Zero());
+  }
+
+  private following:Trip|null=null;
+
+  dispatch(sample: Traffic, updates:Source[]):Trip[] {
+    if(sample.station)this.campus.sample(sample.station);
+    if(sample.patrol?.includes("servicing") && !this.crew.length){
+      for(let i=0;i<3;i++){
+        const actor=figure(this.scene,this.trimPaint,"",1740+i,"Maintenance");
+        actor.mesh.isPickable=false;actor.mesh.position.set(15+1.7*i,0.13,16);
+        this.crew.push(actor);
+      }
+    }else if(!sample.patrol?.includes("servicing")){
+      this.crew.splice(0).forEach(a=>a.mesh.dispose());
+    }
+    if (!this.organizedPlan || this.reducedMotion || this.paused) return [];
+    this.fleet.dispatch(sample,updates,this.quality==="eco"?5:this.quality==="balanced"?12:22,this.selectedId);
+    return this.fleet.moving;
+  }
+
+  follow(trip:Trip|null):void {
+    this.stopTour();
+    this.following=trip;
+    if (!trip) {
+      this.camera.position.set(0,68,-102);
+      this.camera.setTarget(new Vector3(0,12,21));
+    }
+  }
+
+  private lighting(dt: number): void {
+    if (!this.reducedMotion && this.sky === "cycle") this.cycleTime += dt;
+    const now=new Date();
+    const local=solarLight(now,this.coordinates);
+    const day = this.sky==="local"?local:this.sky === "day" ? 1 : this.sky === "night" ? 0 :
+      (1 - Math.cos(this.cycleTime * Math.PI / 180)) / 2;
+    if(this.indoor){this.directional.intensity=0.38;this.lastSky=-1;return}
+    if (Math.abs(day-this.lastSky)<0.002) return;
+    this.lastSky = day;
+    const dusk = 4 * day * (1-day);
+    this.scene.clearColor.set(0.012+0.37*day+0.24*dusk,0.024+0.65*day,0.067+0.82*day,1);
+    this.scene.fogColor.set(this.scene.clearColor.r,this.scene.clearColor.g,this.scene.clearColor.b);
+    this.directional.intensity = 0.25 + day*1.25;
+    this.directional.diffuse.set(0.55+0.45*day+0.25*dusk,0.69+0.26*day,0.94-0.24*dusk);
+    this.organizedEnvironment?.setDaylight(day);
   }
 
   setRenderScale(mode: RenderScaleMode): void {
@@ -285,18 +507,37 @@ export class CityRenderer {
     if (reduced) this.stopTour();
   }
 
+  walkStep(key:string):void{
+    this.canvas.focus({preventScroll:true});
+    this.walkKeys.set(key,{held:false,until:performance.now()+300});
+  }
+
   setCameraMode(mode: CameraMode): void {
     this.stopTour();
+    this.walkKeys.clear();
+    this.indoor=false;this.car.isVisible=false;
     this.cameraMode = mode;
     const walking = mode === "walk";
-    this.camera.applyGravity = walking;
+    this.camera.cameraDirection.setAll(0);
+    this.camera.cameraRotation.setAll(0);
+    // Streets are flat. Clamp eye height instead of integrating gravity into the ground.
+    this.camera.applyGravity = false;
     this.camera.checkCollisions = walking;
     this.camera.speed = walking ? 0.75 : 2.2;
     if (walking) {
+      this.canvas.focus({preventScroll:true});
+      if (this.home) {
+        this.camera.position.set(this.home.x - 16, 2.2, this.home.z - 21);
+        this.camera.setTarget(new Vector3(this.home.x, 5, this.home.z - 16));
+        return;
+      }
       this.camera.position.set(0, 2.2, this.organizedPlan ? -80 : -45);
       this.camera.setTarget(new Vector3(0, 2.2, this.organizedPlan ? -45 : -20));
     } else {
-      if (this.organizedPlan) {
+      if (this.home) {
+        this.camera.position.copyFrom(this.home).addInPlace(new Vector3(33,32,-49));
+        this.camera.setTarget(this.home);
+      } else if (this.organizedPlan) {
         this.camera.position.set(0, 290, -420);
         this.camera.setTarget(new Vector3(0, 8, -90));
       } else {
@@ -309,6 +550,7 @@ export class CityRenderer {
   startTour(): boolean {
     if (this.reducedMotion) return false;
     this.setCameraMode("fly");
+    this.canvas.focus({preventScroll:true});
     this.tourActive = true;
     this.tourStartedAt = performance.now();
     this.onTourChange(true);
@@ -316,6 +558,9 @@ export class CityRenderer {
   }
 
   stopTour(): void {
+    this.flight=undefined;
+    this.personFocus=null;
+    this.following=null;
     if (!this.tourActive) return;
     this.tourActive = false;
     this.onTourChange(false);
@@ -410,6 +655,38 @@ export class CityRenderer {
     }
   }
 
+  private createTerminals():void {
+    for(const [x,label,color] of [[-60,"INTERNET","#49d7ff"],[60,"DOWNLOADS","#ffb457"],[18,"SYSTEM","#54ecba"]] as const) {
+      const mat=new StandardMaterial(label,this.scene);
+      mat.diffuseColor=Color3.FromHexString("#28455e");
+      mat.emissiveColor=Color3.FromHexString(color).scale(0.36);
+      const ramp=MeshBuilder.CreateBox("terminal-access",{width:x===18?14:4,depth:x===18?4:15,height:0.12},this.scene);
+      ramp.position.set(x===18?7:x,0.06,x===18?23:7.5);
+      ramp.material=mat;
+      if(x!==18) {
+        for(let i=0;i<4;i++) {
+          const floor=MeshBuilder.CreateBox(label,{width:22-i*2,height:3,depth:13},this.scene);
+          floor.position.set(x,1.5+i*3.25,21);
+          floor.material=this.material(x<0?"Development":"Productivity","active");
+          floor.checkCollisions=true;
+          const rim=MeshBuilder.CreateBox("rim",{width:23-i*2,height:0.3,depth:14},this.scene);
+          rim.position.set(x,3.1+i*3.25,21);
+          rim.material=mat;
+        }
+      }
+      const sign=MeshBuilder.CreatePlane(label,{width:22,height:5,sideOrientation:Mesh.DOUBLESIDE},this.scene);
+      sign.position.set(x,x===18?29:17,21);
+      sign.billboardMode=Mesh.BILLBOARDMODE_Y;
+      sign.isPickable=false;
+      const tex=new DynamicTexture(label,{width:512,height:128},this.scene,false);
+      tex.drawText(label,null,86,"bold 66px Arial",color,"#09162a",true);
+      const ink=new StandardMaterial(label+" sign",this.scene);
+      ink.emissiveTexture=tex;
+      ink.disableLighting=true;
+      sign.material=ink;
+    }
+  }
+
   private createCore(plan: OrganizedCityPlan | null): void {
     const core = MeshBuilder.CreateCylinder(
       "system-core",
@@ -499,67 +776,11 @@ export class CityRenderer {
   }
 
   private createBuilding(app: CityApp, layout: BuildingLayout, signature: string): Mesh {
-    const common = { height: layout.height };
-    const mesh =
-      layout.style === 1
-        ? MeshBuilder.CreateCylinder(
-            `building-${app.id}`,
-            { ...common, diameter: (layout.width + layout.depth) / 2, tessellation: 6 },
-            this.scene,
-          )
-        : layout.style === 3
-          ? MeshBuilder.CreateCylinder(
-              `building-${app.id}`,
-              {
-                ...common,
-                diameterTop: Math.min(layout.width, layout.depth) * 0.58,
-                diameterBottom: Math.max(layout.width, layout.depth),
-                tessellation: 8,
-              },
-              this.scene,
-            )
-        : MeshBuilder.CreateBox(
-            `building-${app.id}`,
-            {
-              ...common,
-              width: layout.style === 2 ? layout.width * 0.72 : layout.width,
-              depth: layout.style === 2 ? layout.depth * 1.28 : layout.depth,
-            },
-            this.scene,
-          );
-    mesh.position.set(layout.x, layout.height / 2, layout.z);
-    mesh.rotation.y = layout.rotation;
-    mesh.metadata = { appId: app.id, layoutSignature: signature };
-    mesh.checkCollisions = true;
-    const details: Mesh[] = [];
-    const roof = MeshBuilder.CreateBox(
-      `building-roof-${app.id}`,
-      { width: layout.width * 0.72, height: 0.35, depth: layout.depth * 0.72 },
-      this.scene,
-    );
-    roof.position.set(layout.x, layout.height + 0.18, layout.z);
-    roof.rotation.y = layout.rotation;
-    roof.metadata = { appId: app.id };
-    roof.material = this.material(app.category, "idle");
-    details.push(roof);
-
-    const entrance = MeshBuilder.CreateBox(
-      `building-entrance-${app.id}`,
-      { width: Math.min(1.5, layout.width * 0.5), height: 1.8, depth: 0.22 },
-      this.scene,
-    );
-    const facingX = Math.sin(layout.rotation);
-    const facingZ = Math.cos(layout.rotation);
-    entrance.position.set(
-      layout.x + facingX * (layout.depth / 2 + 0.12),
-      0.9,
-      layout.z + facingZ * (layout.depth / 2 + 0.12),
-    );
-    entrance.rotation.y = layout.rotation;
-    entrance.metadata = { appId: app.id };
-    entrance.material = this.material(app.category, "active");
-    details.push(entrance);
-    this.buildingDetails.set(app.id, details);
+    const {mesh,detail}=tower(this.scene,app.id,app.category,layout);
+    mesh.metadata={appId:app.id,layoutSignature:signature};
+    mesh.checkCollisions=true;
+    detail.material=this.trimPaint;
+    this.buildingDetails.set(app.id,[detail]);
     this.shadowGenerator?.addShadowCaster(mesh);
     return mesh;
   }
@@ -590,8 +811,8 @@ export class CityRenderer {
       const distance = building
         ? Vector3.DistanceSquared(building.position, this.camera.position)
         : Number.POSITIVE_INFINITY;
-      details[0]?.setEnabled(detail !== "low" && distance <= (detail === "high" ? 320 ** 2 : 190 ** 2));
-      details[1]?.setEnabled(detail === "high" && distance <= 130 ** 2);
+      const range=detail==="high"?360:detail==="low"?105:215;
+      details[0]?.setEnabled(distance<range**2 || id===this.selectedId);
     }
   }
 
@@ -618,7 +839,31 @@ export class CityRenderer {
     this.buildingDetails.delete(id);
   }
 
-  private material(category: string, state: "idle" | "active" | "selected"): StandardMaterial {
+  private facade(active: boolean): DynamicTexture {
+    const key = active ? "lit" : "dark";
+    const cached = this.windows.get(key);
+    if (cached) return cached;
+    const texture = new DynamicTexture(key,{width:128,height:256},this.scene,true);
+    texture.wrapU=Texture.WRAP_ADDRESSMODE;
+    const ctx = texture.getContext();
+    ctx.fillStyle = "#091526";
+    ctx.fillRect(0,0,128,256);
+    for (let row=0; row<16; row++) {
+      for (let col=0; col<8; col++) {
+        const seed = (row*37 + col*17 + row*col*13)%23;
+        ctx.fillStyle = active && seed<17 ? seed<5 ? "#ffdaa0" : "#c6f5ff"
+          : seed<6 ? "#557799" : "#294967";
+        ctx.fillRect(col*16+2,row*16+2,13,10);
+      }
+      ctx.fillStyle = row%4 === 0 ? "#8397b4" : "#1a2e46";
+      ctx.fillRect(0,row*16+13,128,2);
+    }
+    texture.update();
+    this.windows.set(key,texture);
+    return texture;
+  }
+
+  private material(category: string, state: "idle" | "active" | "busy" | "selected"): StandardMaterial {
     const key = `${category}:${state}`;
     const existing = this.materials.get(key);
     if (existing) return existing;
@@ -626,27 +871,27 @@ export class CityRenderer {
     const color = COLORS[category] ?? COLORS.Other;
     const organized = this.organizedPlan !== null;
     const emissiveScale = organized
-      ? state === "idle" ? 0.06 : state === "active" ? 0.32 : 0.48
+      ? state === "idle" ? 0.06 : state === "active" ? 0.19 : 0.33
       : state === "idle" ? 0.08 : state === "active" ? 0.8 : 1.15;
     const material = new StandardMaterial(key, this.scene);
     material.diffuseColor = color.scale(state === "idle" ? 0.14 : organized ? 0.22 : 0.35);
     material.emissiveColor = color.scale(emissiveScale);
     material.specularColor = color.scale(0.75);
-    if (state === "idle") material.alpha = 0.88;
+    if (organized) {
+      material.diffuseTexture = this.facade(state !== "idle");
+      material.emissiveTexture = material.diffuseTexture;
+      material.diffuseColor = new Color3(0.49,0.55,0.62);
+      material.emissiveColor = color.scale(emissiveScale).add(Color3.White().scale(
+        state === "idle" ? 0.12 : state === "active" ? 0.26 : state === "busy" ? 0.51 : 0.37));
+    } else if (state === "idle") material.alpha = 0.88;
     this.materials.set(key, material);
     return material;
   }
 
   private updateMaterials(): void {
     for (const [id, mesh] of this.buildings) {
-      const state = id === this.selectedId ? "selected" : this.activeIds.has(id) ? "active" : "idle";
+      const state = id === this.selectedId ? "selected" : this.busy.has(id) ? "busy" : this.activeIds.has(id) ? "active" : "idle";
       mesh.material = this.material(this.appCategories.get(id) ?? "Other", state);
-      const details = this.buildingDetails.get(id);
-      if (details) {
-        const category = this.appCategories.get(id) ?? "Other";
-        details[0].material = this.material(category, "idle");
-        details[1].material = this.material(category, this.activeIds.has(id) ? "active" : "idle");
-      }
       const selectedScale = state === "selected" && !this.organizedPlan ? 1.18 : 1;
       mesh.scaling.x = selectedScale;
       mesh.scaling.z = selectedScale;
@@ -658,11 +903,95 @@ export class CityRenderer {
     if (!mesh) return;
     const height = mesh.getBoundingInfo().boundingBox.extendSizeWorld.y * 2;
     const target = mesh.position.clone();
-    this.camera.position = target.add(new Vector3(11, Math.max(9, height + 5), -15));
-    this.camera.setTarget(target);
+    const end=target.add(new Vector3(11,Math.max(8,height*0.52),-Math.max(21,height*1.32)));
+    if(!this.reducedMotion && Vector3.Distance(this.camera.position,end)>60){
+      this.flight={start:this.camera.position.clone(),end,target,t:0};
+    }else{this.camera.position.copyFrom(end);this.camera.setTarget(target);}
+  }
+
+  private lastLabelTime=0;
+  private labels=new Map<string,HTMLSpanElement>();
+
+  setNames(apps:{id:string;name:string}[]):void {
+    const layer=document.getElementById("building-labels")!;
+    layer.replaceChildren();
+    this.labels.clear();
+    for(const app of apps){
+      const tag=document.createElement("span");
+      tag.textContent=app.name;
+      tag.hidden=true;
+      layer.append(tag);
+      this.labels.set(app.id,tag);
+    }
+  }
+
+  private positionLabels():void {
+    const layer=document.getElementById("building-labels")!;
+    layer.hidden=!!this.personFocus || this.indoor;
+    if(layer.hidden)return;
+    const width=this.canvas.clientWidth,height=this.canvas.clientHeight;
+    const viewport=this.camera.viewport.toGlobal(width,height);
+    const blocked:{x:number; y:number}[]=[];
+    const eye=this.camera.position;
+    const candidates=[...this.buildings].filter(([id])=>this.labels.has(id));
+    for(const tag of this.labels.values()) tag.hidden=true;
+    const priority=([id,m]:[string,Mesh])=>id===this.selectedId?-1:Vector3.DistanceSquared(eye,m.position);
+    candidates.sort((a,b)=>priority(a)-priority(b));
+    for(const [id,m] of candidates){
+      const roof=new Vector3(m.position.x,m.position.y*2+1.1,m.position.z);
+      const p=Vector3.Project(roof,Matrix.IdentityReadOnly,this.scene.getTransformMatrix(),viewport);
+      if(p.z<0 || p.z>1 || p.x<78 || p.x>width-78 || p.y<60 || p.y>height-86) continue;
+      if(blocked.some(b=>Math.abs(p.x-b.x)<158 && Math.abs(p.y-b.y)<28)) continue;
+      const tag=this.labels.get(id)!;
+      tag.hidden=false;
+      tag.style.left=Math.round(p.x)+"px";
+      tag.style.top=Math.round(p.y)+"px";
+      tag.classList.toggle("running",this.activeIds.has(id));
+      blocked.push(p);
+      if(blocked.length>=6) break;
+    }
   }
 
   private render(now: number): void {
+    const dt = this.lastRenderedAt ? Math.min(0.1,(now-this.lastRenderedAt)/1000) : 0;
+    this.lighting(dt);
+    this.fleet.tick(dt,this.reducedMotion);
+    this.crowd.signalClock=this.fleet.clock;
+    this.animateChanges(dt);
+    if(!this.reducedMotion)this.crew.forEach((a,i)=>a.animate(this.fleet.clock*4+i));
+    if(this.flight){
+      const f=this.flight;
+      f.t=Math.min(1,f.t+dt/1.35);
+      const p=f.t*f.t*(3-2*f.t);
+      Vector3.LerpToRef(f.start,f.end,p,this.camera.position);
+      this.camera.position.y+=Math.sin(p*Math.PI)*75;
+      this.camera.setTarget(f.target);
+      if(f.t===1)this.flight=undefined;
+    }
+    const id=this.selectedId??"";
+    this.campus.tick(this.reducedMotion?0:dt,this.camera.position,this.weather,this.buildings.get(id),this.activeIds.has(id));
+    this.scene.fogDensity=this.weather==="fog"?0.009:this.weather==="clear"?0.00065:0.002;
+    this.crowd.tick(dt,this.camera.position,this.reducedMotion,this.quality==="eco",this.personFocus);
+    if(this.personFocus) {
+      const person=this.crowd.location(this.personFocus);
+      if(!person) this.personFocus=null;
+      else {
+        const {x,z,dx,dz}=person;
+        const targetAngle=Math.atan2(dx,dz)+0.29;
+        if(this.orbitAngle===null) this.orbitAngle=targetAngle;
+        const diff=targetAngle-this.orbitAngle;
+        this.orbitAngle+=Math.atan2(Math.sin(diff),Math.cos(diff))*(1-Math.exp(-5*dt));
+        this.camera.position.set(x+2.85*Math.sin(this.orbitAngle),1.42,z+2.85*Math.cos(this.orbitAngle));
+        this.camera.setTarget(new Vector3(x,0.96,z));
+      }
+    }
+    if(this.following && !this.fleet.moving.includes(this.following)) this.following=null;
+    if(this.following) {
+      const p=this.following.mesh.position;
+      const scale=this.following.kind==="plane"?2:1;
+      this.camera.position.set(p.x+10*scale,p.y+10*scale,p.z-14*scale);
+      this.camera.setTarget(p);
+    }
     if (this.lastRenderedAt) {
       this.frameDurations.push(now - this.lastRenderedAt);
       if (this.frameDurations.length > 300) this.frameDurations.shift();
@@ -680,13 +1009,52 @@ export class CityRenderer {
       this.camera.position.set(pose.x, pose.y, pose.z);
       this.camera.setTarget(new Vector3(0, pose.targetY, 0));
     }
-    this.camera.position.y = Math.max(this.cameraMode === "walk" ? 1.8 : 2.2, this.camera.position.y);
+    if(this.cameraMode==="walk" || this.driving){
+      const down=(key:string)=>{
+        const k=this.walkKeys.get(key);
+        return k && (k.held || k.until>now) ? 1 : 0;
+      };
+      const forward=down("w")-down("s"), right=down("d")-down("a");
+      if(this.driving){
+        this.speed=(this.speed+forward*dt*21)*Math.exp(-dt*0.74);
+        const m=this.car;
+        m.rotation.y+=right*dt*1.7;
+        const dir=new Vector3(Math.sin(m.rotation.y),0,Math.cos(m.rotation.y));
+        const next=m.position.add(dir.scale(dt*this.speed));
+        const valid=this.organizedPlan?.roads.some(r=>{
+          const pad=r.width/2-0.96;
+          return next.x>=r.start.x-pad && next.x<=r.end.x+pad && next.z>=r.start.z-pad && next.z<=r.end.z+pad;
+        });
+        if(valid)m.position.copyFrom(next);else this.speed=0;
+        this.camera.position.copyFrom(m.position.subtract(dir.scale(8)));this.camera.position.y=4;
+        this.camera.setTarget(m.position.add(dir.scale(5)));
+      }else{
+      const step=dt*5.5/Math.max(1,Math.hypot(forward,right));
+      const yaw=this.camera.rotation.y;
+      this.camera.cameraDirection.set(
+        step*(Math.sin(yaw)*forward+Math.cos(yaw)*right),0,
+        step*(Math.cos(yaw)*forward-Math.sin(yaw)*right));
+      this.camera.position.y=this.indoor?2301.9:1.9;
+      if(this.indoor)for(const a of ["x","z"] as const)this.camera.position[a]=Math.max(-7.4,Math.min(7.4,this.camera.position[a]));
+      }
+    } else if(!this.personFocus) this.camera.position.y=Math.max(2.2,this.camera.position.y);
     if (!this.reducedMotion && this.glow.isEnabled) {
       this.pulse += this.engine.getDeltaTime() / 1000;
       this.glow.intensity = this.glowBaseIntensity + Math.sin(this.pulse * 1.8) * 0.06;
     }
     this.organizedEnvironment?.update(this.camera.position);
     this.scene.render();
+    if(now-this.lastLabelTime>80){
+      const wet=this.weather==="rain" || this.weather==="storm";
+      const road=this.scene.getMaterialByName("organized-road") as StandardMaterial;
+      road?.specularColor.setAll(wet?0.95:0.11);
+      for(const [i,label] of ["organized-traffic-signal","north-south"].entries()){
+        const m=this.scene.getMaterialByName(label) as StandardMaterial;
+        m?.emissiveColor.copyFromFloats(...(this.fleet.green(i===0)?[0.1,1,0.42]:[1,0.03,0.01]) as [number,number,number]);
+      }
+      this.lastLabelTime=now;
+      this.positionLabels();
+    }
     if (now - this.lastStatsAt > 1000) {
       this.lastStatsAt = now;
       this.updateBuildingDetail();

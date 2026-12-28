@@ -1,3 +1,4 @@
+import { COLORS } from "./palette.js";
 import "@babylonjs/core/Meshes/thinInstanceMesh";
 import { PointLight } from "@babylonjs/core/Lights/pointLight";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
@@ -57,6 +58,8 @@ function matrix(transform: InstanceTransform): Matrix {
 }
 
 function setInstances(mesh: Mesh, transforms: InstanceTransform[]): void {
+  mesh.setEnabled(transforms.length > 0);
+  if (!transforms.length) return;
   const buffer = new Float32Array(transforms.length * 16);
   transforms.forEach((transform, index) => matrix(transform).copyToArray(buffer, index * 16));
   mesh.thinInstanceSetBuffer("matrix", buffer, 16, true);
@@ -142,6 +145,11 @@ function roadVisuals(plan: OrganizedCityPlan): {
       alongRoad(road, trimmed.center, trimmed.length, city.sidewalkWidth, city.sidewalkHeight, -side),
       alongRoad(road, trimmed.center, trimmed.length, city.sidewalkWidth, city.sidewalkHeight, side),
     );
+    // Inset reflective strips delineate both sidewalk edges at night.
+    for (const sign of [-1,1]) {
+      markings.push(alongRoad(road, trimmed.center, trimmed.length, 0.095, 0.018,
+        sign * (road.width / 2 - 0.32), city.roadSurfaceHeight + 0.012));
+    }
     const curbOffset = road.width / 2 + city.curbWidth / 2;
     curbs.push(
       alongRoad(road, trimmed.center, trimmed.length, city.curbWidth, city.curbHeight, -curbOffset),
@@ -224,13 +232,15 @@ function roadVisuals(plan: OrganizedCityPlan): {
 
 function squarePlotVisuals(plan: OrganizedCityPlan): {
   pads: InstanceTransform[];
+  accents: Map<string, InstanceTransform[]>;
   borders: InstanceTransform[];
   accessPaths: InstanceTransform[];
 } {
   if (plan.layoutEngineVersion !== "separated-square-plots-v1") {
-    return { pads: [], borders: [], accessPaths: [] };
+    return { accents: new Map(), pads: [], borders: [], accessPaths: [] };
   }
   const pads: InstanceTransform[] = [];
+  const accents = new Map<string, InstanceTransform[]>();
   const borders: InstanceTransform[] = [];
   const accessPaths: InstanceTransform[] = [];
   const blocks = new Map<string, CityBlock>(plan.blocks.map((block) => [block.blockId, block]));
@@ -239,31 +249,36 @@ function squarePlotVisuals(plan: OrganizedCityPlan): {
       position: new Vector3(plot.position.x, city.plotSurfaceHeight / 2, plot.position.z),
       scale: new Vector3(plot.width, city.plotSurfaceHeight, plot.depth),
     });
-    const borderY = city.plotSurfaceHeight + city.plotBorderWidth / 2;
-    borders.push(
-      {
-        position: new Vector3(plot.position.x, borderY, plot.position.z - plot.depth / 2),
-        scale: new Vector3(plot.width, city.plotBorderWidth, city.plotBorderWidth),
-      },
-      {
-        position: new Vector3(plot.position.x, borderY, plot.position.z + plot.depth / 2),
-        scale: new Vector3(plot.width, city.plotBorderWidth, city.plotBorderWidth),
-      },
-      {
-        position: new Vector3(plot.position.x - plot.width / 2, borderY, plot.position.z),
-        scale: new Vector3(city.plotBorderWidth, city.plotBorderWidth, plot.depth),
-      },
-      {
-        position: new Vector3(plot.position.x + plot.width / 2, borderY, plot.position.z),
-        scale: new Vector3(city.plotBorderWidth, city.plotBorderWidth, plot.depth),
-      },
-    );
+    const w = city.plotBorderWidth;
+    const y = city.plotSurfaceHeight + w / 2;
+    const { x, z } = plot.position;
+    const edges = plot.occupied ? accents.get(plot.districtId) ?? [] : borders;
+    if (plot.occupied) accents.set(plot.districtId, edges);
+    for (const side of ["north", "south", "west", "east"] as const) {
+      const alongX = side === "north" || side === "south";
+      const sign = side === "north" || side === "west" ? -1 : 1;
+      const span = alongX ? plot.width : plot.depth;
+      const gap = plot.occupied && side === plot.roadFacingDirection ? city.plotAccessWidth : 0;
+      const length = gap ? (span - gap) / 2 : span;
+      const offset = (length + gap) / 2;
+      for (const shift of gap ? [-offset, offset] : [0]) {
+        edges.push({
+          position: new Vector3(
+            x + (alongX ? shift : sign * plot.width / 2), y,
+            z + (alongX ? sign * plot.depth / 2 : shift),
+          ),
+          scale: alongX ? new Vector3(length, w, w) : new Vector3(w, w, length),
+        });
+      }
+    }
     if (plot.occupied) {
-      const access = accessPath(plot, blocks.get(plot.blockId));
+      const building=plot.applicationId ? plan.buildings[plot.applicationId] : null;
+      const door=building ? {x:building.x,z:building.z+(plot.roadFacingDirection==="north"?-1:1)*building.depth/2} : plot.entrancePosition;
+      const access = accessPath({...plot,entrancePosition:door}, blocks.get(plot.blockId));
       if (access) accessPaths.push(access);
     }
   }
-  return { pads, borders, accessPaths };
+  return { accents, pads, borders, accessPaths };
 }
 
 function accessPath(plot: BuildingPlot, block?: CityBlock): InstanceTransform | null {
@@ -329,25 +344,30 @@ export class OrganizedEnvironment {
   private readonly poleMesh: Mesh;
   private readonly armMesh: Mesh;
   private readonly lampMesh: Mesh;
+  private readonly accents = new Map<string, Mesh>();
   private readonly plotPadMesh?: Mesh;
   private readonly plotBorderMesh?: Mesh;
   private readonly plotAccessMesh?: Mesh;
   private quality: QualityName = "balanced";
+  private parks: Mesh[] = [];
   private lastLightCell = "";
 
   constructor(private readonly scene: Scene, private plan: OrganizedCityPlan) {
     const errors = validateOrganizedCity(plan);
     if (errors.length) throw new Error(`Organized renderer rejected the city: ${errors.slice(0, 5).join("; ")}`);
 
-    const road = material(scene, "organized-road", "#07101b", "#01070d", "#15344a");
-    const pavement = material(scene, "organized-sidewalk", "#111b27", "#02101a", "#263b4a");
+    const road = material(scene, "organized-road", "#202837", "#070a12", "#15344a");
+    const pavement = material(scene, "organized-sidewalk", "#48576a", "#0b1724", "#263b4a");
     const curb = material(scene, "organized-curb", "#283544", "#06141e");
-    const marking = material(scene, "organized-marking", "#68d7ef", "#17839c");
+    const marking = material(scene, "organized-marking", "#ffe6ae", "#755631");
     const crossing = material(scene, "organized-crosswalk", "#b7dbe4", "#1a3942");
     const metal = material(scene, "organized-street-metal", "#111927", "#03101a", "#294d62");
     const lamp = material(scene, "organized-street-lamp", "#bdf8ff", "#4edcf8", "#ffffff");
     const signal = material(scene, "organized-traffic-signal", "#17211f", "#36e79c", "#7effcf");
+    const alternate=material(scene,"north-south","#240d10","#ff3838");
     const visuals = roadVisuals(plan);
+    const lights=visuals.trafficSignals;
+    this.meshes.push(instanceBox(scene,"north-south-lights",lights.filter((_,i)=>[1,2].includes(i%4)),alternate));
     this.meshes.push(
       instanceBox(scene, "organized-road-surfaces", visuals.surfaces, road),
       instanceBox(scene, "organized-intersections", visuals.intersections, road),
@@ -356,14 +376,22 @@ export class OrganizedEnvironment {
       instanceBox(scene, "organized-lane-markings", visuals.markings, marking),
       instanceBox(scene, "organized-crosswalks", visuals.crosswalks, crossing),
       instanceBox(scene, "organized-traffic-poles", visuals.trafficPoles, metal),
-      instanceBox(scene, "organized-traffic-signals", visuals.trafficSignals, signal),
+      instanceBox(scene, "organized-traffic-signals", lights.filter((_,i)=>[0,3].includes(i%4)), signal),
     );
 
     if (plan.layoutEngineVersion === "separated-square-plots-v1") {
       const plotPad = material(scene, "separated-plot-pad", "#0b1722", "#010912", "#14374a");
-      const plotBorder = material(scene, "separated-plot-border", "#19475a", "#0c718b");
+      const plotBorder = material(scene, "separated-plot-border", "#132837", "#061622");
       const plotAccess = material(scene, "separated-plot-access", "#263747", "#133e50");
       const plotVisuals = squarePlotVisuals(plan);
+      for (const { id } of ORGANIZED_DISTRICTS) {
+        const name = "plot-trim-" + id;
+        const trim = material(scene, name, "#111c26");
+        trim.emissiveColor = COLORS[id].scale(0.65);
+        const mesh = instanceBox(scene, name, plotVisuals.accents.get(id) ?? [], trim);
+        this.accents.set(id, mesh);
+        this.meshes.push(mesh);
+      }
       this.plotPadMesh = instanceBox(scene, "separated-square-plot-pads", plotVisuals.pads, plotPad);
       this.plotBorderMesh = instanceBox(scene, "separated-square-plot-borders", plotVisuals.borders, plotBorder);
       this.plotAccessMesh = instanceBox(scene, "separated-square-plot-access", plotVisuals.accessPaths, plotAccess);
@@ -386,6 +414,7 @@ export class OrganizedEnvironment {
       this.lights.push(point);
     }
     this.createDistrictSigns();
+    this.plantParks(plan);
   }
 
   setQuality(quality: QualityName, cameraPosition: Vector3): void {
@@ -398,8 +427,10 @@ export class OrganizedEnvironment {
     const errors = validateOrganizedCity(plan);
     if (errors.length) throw new Error(`Organized renderer rejected the update: ${errors.slice(0, 5).join("; ")}`);
     this.plan = plan;
+    this.plantParks(plan);
     if (this.plotPadMesh && this.plotBorderMesh && this.plotAccessMesh) {
       const visuals = squarePlotVisuals(plan);
+      this.accents.forEach((mesh, id) => setInstances(mesh, visuals.accents.get(id) ?? []));
       setInstances(this.plotPadMesh, visuals.pads);
       setInstances(this.plotBorderMesh, visuals.borders);
       setInstances(this.plotAccessMesh, visuals.accessPaths);
@@ -438,6 +469,81 @@ export class OrganizedEnvironment {
     this.lights.forEach((light) => light.dispose());
   }
 
+  setDaylight(day: number): void {
+    const night = 1 - day;
+    (this.lampMesh.material as StandardMaterial).emissiveColor.set(0.1 + night * 0.9, 0.15 + night * 0.74, 0.18 + night * 0.55);
+    for (const light of this.lights) light.intensity = night * 0.72;
+  }
+
+  private plantParks(plan: OrganizedCityPlan): void {
+    if (plan.layoutEngineVersion !== "separated-square-plots-v1") return;
+    const lawns: InstanceTransform[] = [], trunks: InstanceTransform[] = [];
+    const crowns: InstanceTransform[] = [], benches: InstanceTransform[] = [];
+    const paths:InstanceTransform[]=[], pools:InstanceTransform[]=[], shrubs:InstanceTransform[]=[];
+    const blocks=new Map(plan.blocks.map(b=>[b.blockId,b]));
+    const box=(x:number,y:number,z:number,w:number,h:number,d:number)=>({
+      position:new Vector3(x,y,z),scale:new Vector3(w,h,d)
+    });
+    for (const [i,p] of plan.plots.entries()) {
+      if (!p.allowedBuildingTypes.includes("application")) continue;
+      const block=blocks.get(p.blockId)!;
+      if(block.width<18 || block.depth<17) continue;
+      const {x,z}=p.position;
+      const w=block.width/2-2.5, d=block.depth/2-2.5;
+      // Keep the centre clear for the entrance and a continuous walking path.
+      for(const side of [-1,1]) {
+        const tx=x+side*(w-2);
+        if(p.occupied && w<p.width/2+4) continue;
+        lawns.push(box(tx,0.07,z,4,0.13,d*2));
+        for(let j=0;j<3;j++){
+          const tz=z+(j-1)*(d-2);
+          const h=2.4+((i*7+j*13)%5)*0.49;
+          trunks.push(box(tx,h*0.38,tz,0.39,h*0.76,0.39));
+          crowns.push(box(tx,h,tz,1.72,h*0.57,1.78),box(tx+side*0.78,h-0.44,tz+0.64,1.25,1.42,1.23));
+        }
+        shrubs.push(box(tx,0.45,z,1.5,0.7,d*1.8));
+      }
+      if(p.occupied) continue;
+      lawns.push(box(x,0.07,z,2*w-8,0.12,d*2));
+      paths.push(box(x,0.155,z,2.2,0.04,2*d),box(x,0.16,z,2*w,0.05,1.9));
+      if(w>12 && d>9) {
+        const flip=i%2?1:-1;
+        if(i%3!==0){
+          const width=i%3===1?7:10;
+          paths.push(box(x+7,0.19,z+6*flip,width,0.15,6));
+          pools.push(box(x+7,0.28,z+6*flip,width-0.7,0.08,5.3));
+        }
+        for(let k=0;k<5;k++){
+          const tx=x+3.5+(k%3)*3.9;
+          const tz=z-flip*(4+Math.floor(k/3)*4);
+          trunks.push(box(tx,1.6,tz,0.36,3,0.36));
+          crowns.push(box(tx,3.45,tz,1.85,1.8+k%3,1.85));
+        }
+        for(const dx of [-9,-6,-3]) shrubs.push(box(x+dx,0.58,z-d+2,2.6,1,1.6));
+        for(const dz of [-4,4]) {
+          benches.push(box(x-4,0.65,z+dz,3,0.2,0.85),box(x-4,1.04,z+dz+Math.sign(dz)*0.44,3,0.76,0.14));
+          for(const dx of [-1,1]) benches.push(box(x-4+dx,0.37,z+dz,0.18,0.55,0.66));
+        }
+      }
+    }
+    if (!this.parks.length) {
+      const canopy = MeshBuilder.CreateIcoSphere("tree canopies",{radius:1,subdivisions:2,flat:true},this.scene);
+      canopy.isPickable = false;
+      canopy.material = material(this.scene,"leaves","#367749","#0b2717");
+      this.parks = [
+        instanceBox(this.scene,"grass",lawns,material(this.scene,"lawn","#254d36","#071c14")),
+        instanceBox(this.scene,"trunks",trunks,material(this.scene,"bark","#724832")),
+        canopy,
+        instanceBox(this.scene,"seats",benches,material(this.scene,"wood","#da964e","#432010")),
+        instanceBox(this.scene,"paths",paths,material(this.scene,"gravel","#bea984","#281e16")),
+        instanceBox(this.scene,"ponds",pools,material(this.scene,"water","#167897","#075278","#8fffff")),
+        instanceBox(this.scene,"hedges",shrubs,material(this.scene,"boxwood","#467539","#0b2213")),
+      ];
+      this.meshes.push(...this.parks);
+    }
+    [lawns,trunks,crowns,benches,paths,pools,shrubs].forEach((items,i)=>setInstances(this.parks[i],items));
+  }
+
   private createDistrictSigns(): void {
     for (const district of ORGANIZED_DISTRICTS) {
       const access = this.plan.roads.find((road) => road.roadId === `road-${district.id.toLowerCase()}-access`);
@@ -454,11 +560,11 @@ export class OrganizedEnvironment {
       sign.isPickable = false;
       const texture = new DynamicTexture(`district-sign-text-${district.id}`, { width: 512, height: 128 }, this.scene, false);
       texture.hasAlpha = true;
-      texture.drawText(district.id.toUpperCase(), null, 82, "bold 40px Arial", "#bdf8ff", "#06101d", true);
+      texture.drawText(district.id.toUpperCase(), null, 82, "bold 40px Arial", COLORS[district.id].scale(0.55).add(Color3.White().scale(0.45)).toHexString(), "#06101d", true);
       const signMaterial = new StandardMaterial(`district-sign-material-${district.id}`, this.scene);
       signMaterial.diffuseTexture = texture;
       signMaterial.emissiveTexture = texture;
-      signMaterial.emissiveColor = Color3.FromHexString("#4edcf8");
+      signMaterial.emissiveColor = COLORS[district.id].scale(0.35);
       signMaterial.backFaceCulling = false;
       sign.material = signMaterial;
       this.meshes.push(sign);

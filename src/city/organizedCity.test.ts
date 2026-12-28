@@ -43,6 +43,7 @@ for (const count of [10, 25, 50, 100, 250, 500, 1000]) {
   const errors = validateOrganizedCity(plan);
   const active = Object.values(plan.buildings).filter((building) => !building.archived);
   check(!errors.length, `${count}-app separated city should validate: ${errors.join("; ")}`);
+  check(plan.blocks.every(b=>b.plotIds.length===1), "one site per road block");
   check(active.length === count, `${count}-app separated city should place every application`);
   check(new Set(active.map((building) => building.plotId)).size === count, "every app needs a unique plot");
   check(

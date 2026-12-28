@@ -1,6 +1,6 @@
 # Third-Party Software Notices
 
-AI City of My Computer v0.1.2 includes open-source software. Project source remains privately licensed, but the following third-party licenses continue to apply to their components.
+AI City of My Computer v0.3.2 includes open-source software. Project source remains privately licensed, but the following third-party licenses continue to apply to their components.
 
 ## Runtime dependencies
 
