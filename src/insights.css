@@ -1,0 +1,24 @@
+#insights{margin-right:14px;color:#64ffe0;border:1px solid #257e83;background:#08262e;padding:7px 13px;white-space:nowrap}
+#insight{margin:auto;width:min(760px,94vw);height:min(760px,90vh);padding:18px;border:1px solid #275f74;border-radius:16px;color:#d7efff;background:linear-gradient(150deg,#10243a,#060d18 60%);box-shadow:0 30px 110px #000a;font:14px/1.45 "Segoe UI",sans-serif}
+#insight[open]{display:flex;flex-direction:column;gap:12px}
+#insight::backdrop{background:#010817aa}
+#insight header,#insight nav,#insight .reading,#insight .tools:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:8px}
+#insight header{letter-spacing:.14em;color:#6cebdc}
+#insight button,#insight select{border:1px solid #284862;background:#102339;color:#d0e7f8;padding:7px 12px;border-radius:7px;cursor:pointer;width:auto;height:auto;min-height:0}
+#insight button:hover,#insight .current{background:#134354;border-color:#46c8d4;color:white}
+#insight button:disabled{opacity:.48}
+#insight nav button{flex:1}
+#insight main{overflow:auto;padding-right:6px;display:block;position:static}
+#insight section{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}
+#insight .reading{overflow-wrap:anywhere;text-align:left;background:#11253b;margin:4px 0;border-radius:6px;padding:8px 12px;width:100%}
+#insight section .reading{display:block;color:#a0bbd4}
+#insight .reading b{color:#68ebd9;flex-shrink:0;font:14px Consolas,monospace}
+#insight section b{display:block;font-size:18px;margin-top:5px}
+#insight h3{font-size:14px;letter-spacing:.04em;margin:17px 0 7px}
+#insight p{margin:8px 0;color:#a0b7ce}
+#insight .warn{color:#ffd089}
+#insight canvas{display:block;position:static;width:100%;height:auto;cursor:crosshair;background:#081827;border-radius:10px}
+#insight a{color:#63e7ed}
+#insight .packages{display:flex;flex-wrap:wrap;gap:3px;margin-top:5px}
+#insight .packages i{width:13px;height:13px;background:#da9744;border:solid #f5cd85;border-width:3px 1px 0;box-shadow:inset 4px 0 #ae6a38}
+@media(max-width:620px){#insight section{grid-template-columns:repeat(2,1fr)}#insight .tools,#insight .reading{flex-wrap:wrap}#insight nav button{padding:6px 2px}}

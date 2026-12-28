@@ -1,12 +1,14 @@
 # AI City of My Computer
 
-**Living City v0.4.0 preview** · Windows 10/11 x64 · Built by Samay
+**Living City v0.5.0 preview** · Windows 10/11 x64 · Built by Samay
 
 Explore your Windows PC as a 3D city. Installed apps become buildings, running processes walk the streets, and traffic shows what your computer is doing. Select a pedestrian to see the process behind it, then follow it through the city while CPU and memory readings update.
 
 [User guide](USER_GUIDE.md) · [Build and test](BUILD.md) · [Release notes](RELEASE_NOTES.md) · [Changelog](CHANGELOG.md)
 
-## Try v0.4.0
+## Try v0.5.0
+
+Open **Live insights** in the top bar. Performance ranks processes and flags sustained growth. Network maps public TCP connections locally. Storage compares drive capacity and can watch one local folder at a time.
 
 - Choose **CPU** or **RAM** above the city to color buildings by usage. Pick a top app on the right to see its recent peaks.
 - Open **History** after two samples. Drag the slider, press **Play**, then **Go live**. History stays in memory and clears when the app closes.
@@ -57,7 +59,7 @@ Use the Tauri window for live Windows data. To build a standalone executable, ru
 
 AI City runs locally. The assistant uses built-in rules and the current session. No account, remote AI service or model download is required. Settings and layouts are stored in `%APPDATA%\com.samay.aicity\ai-city.db`.
 
-**Downloads + Chrome** is optional. It compares file sizes in the Downloads folder and reads recent Chrome download times, sizes and states. The city does not collect browsing URLs or file contents. **Open application** asks Windows to launch a unique matching Start menu shortcut only when you click it.
+**Downloads + Chrome** is optional. It compares file sizes in the Downloads folder and reads recent Chrome download times, sizes and states. The Downloads monitor does not read file contents. In Storage, an explicit duplicate comparison reads candidate files locally. Only daily adapter totals and their date persist in WebView storage. Network uses bundled DB-IP data without sending addresses to a service. **Open application** asks Windows to launch a unique matching Start menu shortcut only when you click it.
 
 ## Development
 

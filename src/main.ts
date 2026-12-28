@@ -1,3 +1,4 @@
+import {insights} from "./insights";
 import {Timeline,type Sample,type Layer} from "./timeline";
 import { identity, type RunningProcess } from "./city/people";
 import type { Traffic, Trip, ChromeDownload } from "./city/traffic";
@@ -528,7 +529,7 @@ async function writeLocalExport(kind: "backup" | "diagnostics"): Promise<ExportR
     : {
         schemaVersion: 1,
         product: "AI City of My Computer",
-        version: "0.4.0",
+        version: "0.5.0",
         createdAt: new Date().toISOString(),
         platform: "Windows x64",
         inventory: {
@@ -880,6 +881,7 @@ function wire40(){
   };
 }
 
+let updateInsights:((s:ActivityResult)=>void)|undefined;
 async function refreshActivity(): Promise<void> {
   if (sampleInFlight) return;
   sampleInFlight = true;
@@ -891,6 +893,7 @@ async function refreshActivity(): Promise<void> {
     const t=result.traffic;
     if(watch && required<HTMLSelectElement>("watch").value==="on")downloadFeed(t);
     else {t.files=[];t.chrome=null}
+    updateInsights?.(result);
     const frame=log40.add(result);
     const recovered=monitoringFailed;
     monitoringFailed=false;
@@ -1229,6 +1232,7 @@ function bindControls(): void {
       : "WASD MOVE · DRAG LOOK · CLICK INSPECT · ESC CLOSE";
   };
   wire40();
+  updateInsights=insights(routeName,id=>{required("home").click();city.select(id,true)},()=>settings.privacy==="full",()=>!settings.reducedMotion);
   tools30(setCameraMode);
   cameraButton.addEventListener("click", () => setCameraMode(cameraMode === "walk" ? "fly" : "walk"));
   setCameraMode("fly");

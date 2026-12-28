@@ -460,7 +460,9 @@ export class CityRenderer {
 
   private following:Trip|null=null;
 
+  private alerts=new Set<string>();
   dispatch(sample: Traffic, updates:Source[]):Trip[] {
+    this.alerts=new Set(sample.alerts);this.updateMaterials();
     if(sample.station)this.campus.sample(sample.station);
     if(sample.patrol?.includes("servicing") && !this.crew.length){
       for(let i=0;i<3;i++){
@@ -934,7 +936,7 @@ export class CityRenderer {
   private updateMaterials(): void {
     for (const [id, mesh] of this.buildings) {
       const state = id === this.selectedId ? "selected" : this.busy.has(id) ? "busy" : this.activeIds.has(id) ? "active" : "idle";
-      mesh.material = this.layer==="city"?this.material(this.appCategories.get(id) ?? "Other", state):this.heatMaterial(intensity(this.layer,this.usage.get(id)??{active:false}));
+      mesh.material = this.layer==="city"&&this.alerts.has(id)?this.heatMaterial(5):this.layer==="city"?this.material(this.appCategories.get(id) ?? "Other", state):this.heatMaterial(intensity(this.layer,this.usage.get(id)??{active:false}));
       const selectedScale = state === "selected" && !this.organizedPlan ? 1.18 : 1;
       mesh.scaling.x = selectedScale;
       mesh.scaling.z = selectedScale;

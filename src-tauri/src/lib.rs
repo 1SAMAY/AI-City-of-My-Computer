@@ -1,3 +1,5 @@
+mod network;
+mod warehouses;
 mod voice;
 mod chrome_downloads;
 mod exports;
@@ -151,6 +153,8 @@ pub fn run() {
             probe_hardware,
             refresh_inventory,
             sample_activity,
+            network::connections,
+            warehouses::survey,
             load_persistent_state,
             save_persistent_state,
             export_local_file

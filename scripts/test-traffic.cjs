@@ -1,9 +1,23 @@
 const { buildSync } = require("esbuild");
 const source = `
+import {Doctor,changes} from "./src/diagnose";
 import {solarLight} from "./src/city/sun";
 import { Timeline, intensity } from "./src/timeline";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import assert from "node:assert/strict";
+
+{
+const old=[["a",4,2,3],["b",3,2,4],["c",6,7,8]];
+assert.deepEqual(changes(old,[["d",4,2,3],["b",5,2,4],["e",1,1,1]]).map(x=>x.label),["Likely move","Modified","Created","Removed"]);
+assert.equal(changes([["a",1,2,3],["b",1,2,3]],[["c",1,2,3]]).some(x=>x.label==="Likely move"),false);
+const doctor=new Doctor();
+const step=i=>doctor.read({sampledAt:100+i*3,processes:[{pid:42,appId:"x",started:i>=12?2:1,memory:i*16*1048576}],updates:[],traffic:{io:0,received:i===11?6000000:0}});
+for(let i=0;i<11;i++)assert.equal(step(i).alerts.length,0);
+const result=step(11);
+assert.equal(result.spike,true);
+assert.deepEqual(result.alerts,["x"]);
+assert.equal(step(12).alerts.length,0);
+}
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
 import { Ray } from "@babylonjs/core/Culling/ray";

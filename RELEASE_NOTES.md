@@ -1,3 +1,7 @@
+# v0.5.0 · Local preview
+
+Open **Live insights** in the top bar. Performance ranks processes and flags sustained growth. Network maps public TCP connections locally. Storage compares drive capacity and can watch one local folder at a time. See the user guide for privacy settings and sampling limits. This build is unsigned.
+
 # Living City v0.4.0 preview
 
 Select **CPU** or **RAM** to see the new resource maps. Select **History** to replay sampled activity from this session. **City tools** includes a Park shortcut and a single-command microphone control. See the [user guide](USER_GUIDE.md) for all voice phrases and history limits.

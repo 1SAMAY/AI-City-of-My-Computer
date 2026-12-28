@@ -1,3 +1,7 @@
+# v0.5.0 · Local preview
+
+Open **Live insights** in the top bar. Performance ranks processes and flags sustained growth. Network maps public TCP connections locally. Storage compares drive capacity and can watch one local folder at a time. See the user guide for privacy settings and sampling limits. This build is unsigned.
+
 # Changelog
 
 All notable project changes are recorded here.

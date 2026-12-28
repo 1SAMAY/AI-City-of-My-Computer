@@ -39,7 +39,7 @@ npm.cmd run tauri -- build
 Outputs:
 
 - `src-tauri\target\release\ai-city.exe`
-- `src-tauri\target\release\bundle\nsis\AI City of My Computer_0.4.0_x64-setup.exe`
+- `src-tauri\target\release\bundle\nsis\AI City of My Computer_0.5.0_x64-setup.exe`
 
 The installer is unsigned unless Samay supplies a valid code-signing certificate.
 
@@ -54,7 +54,7 @@ src-tauri\target\release\ai-city.exe
 
 Do not claim this identifier as a clean-machine test. It is only for protecting `%APPDATA%\com.samay.aicity` during development.
 
-## Assemble v0.4.0
+## Assemble v0.5.0
 
 Commit the exact source first because the source archive is generated from `HEAD`, then run:
 
@@ -62,11 +62,11 @@ Commit the exact source first because the source archive is generated from `HEAD
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Build-Release.ps1
 ```
 
-Outputs are isolated from v0.1.1 under `releases\v0.4.0`:
+Outputs are isolated from v0.1.1 under `releases\v0.5.0`:
 
-- `AI-City-of-My-Computer-Setup-v0.4.0.exe`
-- `AI-City-of-My-Computer-Portable-v0.4.0.zip`
-- `AI-City-of-My-Computer-Source-v0.4.0.zip`
+- `AI-City-of-My-Computer-Setup-v0.5.0.exe`
+- `AI-City-of-My-Computer-Portable-v0.5.0.zip`
+- `AI-City-of-My-Computer-Source-v0.5.0.zip`
 - `SHA256SUMS.txt`
 
 The script does not overwrite the existing root v0.1.1 files or their checksum file.
@@ -93,5 +93,5 @@ For a current-machine stability observation:
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Test-Soak.ps1 `
   -Executable .\src-tauri\target\release\ai-city.exe `
   -Minutes 30 `
-  -OutputPath .\reports\v0.4.0-soak-result.json
+  -OutputPath .\reports\v0.5.0-soak-result.json
 ```

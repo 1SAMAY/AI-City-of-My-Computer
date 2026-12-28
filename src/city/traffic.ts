@@ -9,8 +9,8 @@ import { Streets, distance, internet, downloads } from "./routes.js";
 import type { OrganizedCityPlan, Point2 } from "./organizedCity.js";
 
 export interface ChromeDownload {started:number;ended:number;bytes:number;state:number}
-export interface Station {cpu:number;ram:number;disk:number|null;temp:number|null;gpu:number|null;recycled:number|null;removable:number;bluetooth:boolean}
-export type Traffic = { station?:Station; sent?:number; patrol?:string; chrome?:ChromeDownload[]|null; flight?:string; io: number; received:number; files: number[]; watching: boolean };
+export interface Station {volumes?:[string,number,number][];cpu:number;ram:number;disk:number|null;temp:number|null;gpu:number|null;recycled:number|null;removable:number;bluetooth:boolean}
+export type Traffic = {alerts?:string[];parcel?:number; station?:Station; sent?:number; patrol?:string; chrome?:ChromeDownload[]|null; flight?:string; io: number; received:number; files: number[]; watching: boolean };
 export type Kind = "bus" | "plane" | "truck" | "bike" | "car";
 export function vehicle(bytes: number): Kind {
   return bytes >= 64 * 1048576 ? "truck" : bytes < 1048576 ? "bike" : "car";
@@ -201,9 +201,9 @@ export class Fleet {
       mesh.isPickable=true;
       mesh.position.set(path[0].x,kind==="plane"?14:0.15,path[0].z);
       mesh.rotation.y=Math.atan2(path[1].x-path[0].x,path[1].z-path[0].z);
-      const bytes=kind==="plane"?(from==="internet"?sample.files[0]||sample.received:sample.sent||0):from==="downloads"?this.delivery:updates.find(u=>u.id===from)?.io ?? (from==="core"?sample.files[0]:0) ?? 0;
+      const bytes=reason.startsWith("Folder activity")?sample.parcel??0:kind==="plane"?(from==="internet"?sample.files[0]||sample.received:sample.sent||0):from==="downloads"?this.delivery:updates.find(u=>u.id===from)?.io ?? (from==="core"?sample.files[0]:0) ?? 0;
       const trip={from,to,mesh,kind,reason,path,step:1,bytes,spin:0,velocity:kind==="plane"?9:2,speed:kind==="plane"?9:kind==="truck"?14:kind==="bike"?22:18};
-      if(reason===sample.patrol){
+      if(reason===sample.patrol||reason==="Performance inspection"){
         this.beacon.parent=mesh;
         this.beacon.position.set(0,kind==="truck"?2.42:1.55,kind==="truck"?2:-0.3);
         this.beacon.isVisible=true;
@@ -217,6 +217,8 @@ export class Fleet {
       if(this.moving.some(t=>t.reason==="Airport delivery")) this.delivery=0;
     }
     if((sample.sent??0)>=524288)start("downloads","internet","plane","Outbound traffic · possible upload");
+    if(sample.parcel)start("core","downloads","truck","Folder activity · symbolic delivery");
+    if(sample.alerts?.length)start("core",sample.alerts[0],"car","Performance inspection");
     if(sample.patrol)start("core","downloads",sample.patrol.includes("servicing")?"truck":"car",sample.patrol);
     const size=sample.files[0] ?? 0;
     if(sample.flight) start("internet","downloads","plane",sample.flight);

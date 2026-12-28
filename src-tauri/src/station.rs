@@ -5,6 +5,7 @@ use std::{
 use sysinfo::{Components, Disks, System};
 #[derive(Debug, serde::Serialize)]
 pub struct Vitals {
+    volumes: Vec<(String, u64, u64)>,
     cpu: f32,
     ram: f32,
     disk: Option<f32>,
@@ -117,6 +118,17 @@ pub fn sample(s: &System) -> Vitals {
         .filter_map(|c| c.temperature())
         .reduce(f32::max);
     Vitals {
+        volumes: disks
+            .iter()
+            .filter(|d| d.total_space() > 0)
+            .map(|d| {
+                (
+                    d.mount_point().display().to_string(),
+                    d.total_space(),
+                    d.available_space(),
+                )
+            })
+            .collect(),
         cpu: s.global_cpu_usage(),
         ram: s.used_memory() as f32 * 100. / s.total_memory().max(1) as f32,
         disk: disks

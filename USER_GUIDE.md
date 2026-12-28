@@ -1,4 +1,16 @@
-# Living City v0.4.0 user guide
+# Living City v0.5.0 user guide
+
+Open **Live insights** in the top bar. Performance ranks processes and flags sustained growth. Network maps public TCP connections locally. Storage compares drive capacity and can watch one local folder at a time.
+
+### Live insights
+
+The panel always shows current measurements, including during history replay. Monitoring follows the existing sample interval. The city may skip trips when roads or vehicle pools are busy.
+
+- **Performance** uses local rules. Select an app row to visit it. Red alerts include 25% CPU, 3 GiB of app memory, 64 MiB/s of app I/O or a process growing at least 128 MiB over 12 nondecreasing samples. These are review prompts. Caches can look like leaks. Low free space and busy I/O alone cannot establish disk latency. The GPU reading is the busiest measured engine.
+- **Network** shows all-adapter deltas including LAN and possible VPN duplication. Today counts intervals observed while running, attributed to the date of the later sample. The current date and two totals are stored locally. Open the tab and wait one sample for TCP results. Choose a country or dot to filter. Flights connect the Windows region to approximate server countries, with no claim about transfer direction or physical routing. Endpoints may be proxies. Some islands only appear in filters. Per-app rates require two samples of the same IPv4 connection with Windows EStats already enabled. Only established public TCP connections are covered, up to 2,048. A spike means over 1 MiB/s and five times the previous average after at least eight intervals.
+- **Storage** shows drives and application I/O. Choose a folder under the local Windows profile. A warehouse row represents a top-level subfolder or root files. Hover over the largest 32 packages per row for details. Only the ten largest rows are shown. Offline, hidden, system and linked entries are skipped. Local redirected folders may be unavailable. Monitoring continues after closing the panel until switched off or the app exits. Each scan covers up to 5,000 entries with a two-second soft limit. Short-lived changes can be missed. Matching unique timestamps and size suggest a move. A truck is symbolic and does not identify the source, destination or responsible app. Couriers use separate app I/O readings.
+- **Compare duplicates** compares nonempty equal-size candidates byte by byte, with a 128 MiB read budget and up to 100 pairs. Results are a snapshot. Nothing is automatically deleted. Select Off to clear results. File paths are displayed only in full-name mode.
+
 
 ## CPU, RAM and history
 

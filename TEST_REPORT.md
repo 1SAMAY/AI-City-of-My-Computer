@@ -1,3 +1,10 @@
+# v0.5.0 local preview checks
+
+- Manually opened the optimized Windows executable and verified process rankings, live network map, drive capacity bars and default-off folder selection. Duplicate comparison used synthetic fixtures only.
+- Windows Rust tests passed, including live inventory run separately, IP lookup boundaries, TCP table sampling and synthetic duplicate comparisons. Clippy passed with warnings denied.
+- TypeScript, frontend layout tests and Babylon NullEngine checks passed. Added cases for growth across PID reuse, spikes, ambiguous moves, additions, edits and removals.
+- Per-connection speeds depend on Windows counters. No guaranteed frame rate, proven memory-leak diagnosis or complete file event history.
+
 # Living City v0.4.0 local preview checks
 
 | Check | Result |
