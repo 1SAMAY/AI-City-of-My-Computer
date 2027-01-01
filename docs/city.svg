@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 260" width="960" height="260">
+  <defs>
+    <linearGradient id="night" x2="1" y2=".35"><stop stop-color="#050e1e"/><stop offset="1" stop-color="#292453"/></linearGradient>
+    <linearGradient id="sun" x2="0" y2="1"><stop stop-color="#ff749d"/><stop offset="1" stop-color="#8444dc"/></linearGradient>
+    <pattern id="windows" width="10" height="12" patternUnits="userSpaceOnUse"><path fill="#89e6ff" d="M0 0h5v5H0Z"/></pattern>
+  </defs>
+  <rect width="960" height="260" rx="20" fill="url(#night)"/>
+  <circle cx="702" cy="128" r="94" fill="url(#sun)"/>
+  <path d="M460 136Q628 -3 916 42" stroke="#a2c2ff" stroke-dasharray="4 6" fill="none"/>
+  <path d="M840 39l-31 -17h-8l13 15 -23 1 -9 -7h-4l5 10 -5 10h4l9 -7 23 1 -13 15h8Z" fill="#fff"/>
+  <path stroke="#57fff3" stroke-width="2" d="M765 40V12"/>
+  <g transform="translate(466 176)" color="#49f8ed">
+    <path d="M0 0h48v60H0Z" fill="#10213e" stroke="currentColor"/>
+    <path d="M34 0h14v60H34Z" fill="#070b22"/>
+    <path d="M0 0h48M7 -5h21" stroke="currentColor" stroke-width="3"/>
+    <rect x="4" y="8" width="28" height="50" fill="url(#windows)"/>
+    <path d="M42 6v50" stroke="currentColor"/>
+  </g>
+  <g transform="translate(521 128)" color="#9c8bff">
+    <path d="M0 0h48v108H0Z" fill="#10213e" stroke="currentColor"/>
+    <path d="M34 0h14v108H34Z" fill="#070b22"/>
+    <path d="M0 0h48M7 -5h21" stroke="currentColor" stroke-width="3"/>
+    <rect x="4" y="8" width="28" height="98" fill="url(#windows)"/>
+    <path d="M42 6v98" stroke="currentColor"/>
+  </g>
+  <g transform="translate(576 153)" color="#ff68bf">
+    <path d="M0 0h48v83H0Z" fill="#10213e" stroke="currentColor"/>
+    <path d="M34 0h14v83H34Z" fill="#070b22"/>
+    <path d="M0 0h48M7 -5h21" stroke="currentColor" stroke-width="3"/>
+    <rect x="4" y="8" width="28" height="73" fill="url(#windows)"/>
+    <path d="M42 6v73" stroke="currentColor"/>
+  </g>
+  <g transform="translate(631 75)" color="#49f8ed">
+    <path d="M0 0h48v161H0Z" fill="#10213e" stroke="currentColor"/>
+    <path d="M34 0h14v161H34Z" fill="#070b22"/>
+    <path d="M0 0h48M7 -5h21" stroke="currentColor" stroke-width="3"/>
+    <rect x="4" y="8" width="28" height="151" fill="url(#windows)"/>
+    <path d="M42 6v151" stroke="currentColor"/>
+  </g>
+  <g transform="translate(686 117)" color="#9c8bff">
+    <path d="M0 0h48v119H0Z" fill="#10213e" stroke="currentColor"/>
+    <path d="M34 0h14v119H34Z" fill="#070b22"/>
+    <path d="M0 0h48M7 -5h21" stroke="currentColor" stroke-width="3"/>
+    <rect x="4" y="8" width="28" height="109" fill="url(#windows)"/>
+    <path d="M42 6v109" stroke="currentColor"/>
+  </g>
+  <g transform="translate(741 39)" color="#ff68bf">
+    <path d="M0 0h48v197H0Z" fill="#10213e" stroke="currentColor"/>
+    <path d="M34 0h14v197H34Z" fill="#070b22"/>
+    <path d="M0 0h48M7 -5h21" stroke="currentColor" stroke-width="3"/>
+    <rect x="4" y="8" width="28" height="187" fill="url(#windows)"/>
+    <path d="M42 6v187" stroke="currentColor"/>
+  </g>
+  <g transform="translate(796 140)" color="#49f8ed">
+    <path d="M0 0h48v96H0Z" fill="#10213e" stroke="currentColor"/>
+    <path d="M34 0h14v96H34Z" fill="#070b22"/>
+    <path d="M0 0h48M7 -5h21" stroke="currentColor" stroke-width="3"/>
+    <rect x="4" y="8" width="28" height="86" fill="url(#windows)"/>
+    <path d="M42 6v86" stroke="currentColor"/>
+  </g>
+  <g transform="translate(851 94)" color="#9c8bff">
+    <path d="M0 0h48v142H0Z" fill="#10213e" stroke="currentColor"/>
+    <path d="M34 0h14v142H34Z" fill="#070b22"/>
+    <path d="M0 0h48M7 -5h21" stroke="currentColor" stroke-width="3"/>
+    <rect x="4" y="8" width="28" height="132" fill="url(#windows)"/>
+    <path d="M42 6v132" stroke="currentColor"/>
+  </g>
+  <g transform="translate(906 162)" color="#ff68bf">
+    <path d="M0 0h48v74H0Z" fill="#10213e" stroke="currentColor"/>
+    <path d="M34 0h14v74H34Z" fill="#070b22"/>
+    <path d="M0 0h48M7 -5h21" stroke="currentColor" stroke-width="3"/>
+    <rect x="4" y="8" width="28" height="64" fill="url(#windows)"/>
+    <path d="M42 6v64" stroke="currentColor"/>
+  </g>
+  <path d="M455 238H950" stroke="#51e6ec" stroke-width="3"/>
+  <g font-family="Segoe UI,Arial,sans-serif">
+    <text x="45" y="64" font-size="16" letter-spacing="4" fill="#6ff6ee">WINDOWS  /  LIVE 3D</text>
+    <text x="38" y="157" font-weight="900" font-size="102" fill="#fff">AI <tspan fill="#55f6e1">CITY</tspan></text>
+    <text x="45" y="203" font-size="23" fill="#d7dcff">Your PC has a skyline.</text>
+  </g>
+</svg>
